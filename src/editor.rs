@@ -241,23 +241,32 @@ impl FileView {
         let meta = match std::fs::metadata(&self.path) {
             Ok(m) => m,
             Err(e) => {
-                self.problem = Some(format!("Dosya açılamadı: {e}").into());
+                self.problem = Some(format!("{}: {e}", crate::i18n::t("Dosya açılamadı", "Couldn't open file", "Datei konnte nicht geöffnet werden")).into());
                 return;
             }
         };
         if meta.len() > MAX_FILE {
-            self.problem = Some(format!("Dosya çok büyük ({} MB); en fazla 20 MB açılır.", meta.len() / 1024 / 1024).into());
+            self.problem = Some(match crate::i18n::lang() {
+                crate::i18n::Lang::Tr => format!("Dosya çok büyük ({} MB); en fazla 20 MB açılır.", meta.len() / 1024 / 1024),
+                crate::i18n::Lang::En => format!("File is too large ({} MB); the limit is 20 MB.", meta.len() / 1024 / 1024),
+                crate::i18n::Lang::De => format!("Datei ist zu groß ({} MB); maximal 20 MB.", meta.len() / 1024 / 1024),
+            }.into());
             return;
         }
         let bytes = match std::fs::read(&self.path) {
             Ok(b) => b,
             Err(e) => {
-                self.problem = Some(format!("Dosya okunamadı: {e}").into());
+                self.problem = Some(format!("{}: {e}", crate::i18n::t("Dosya okunamadı", "Couldn't read file", "Datei konnte nicht gelesen werden")).into());
                 return;
             }
         };
         if bytes[..bytes.len().min(8000)].contains(&0) {
-            self.problem = Some("Bu bir ikili (binary) dosya; metin olarak gösterilemez.".into());
+            self.problem = Some(crate::i18n::t(
+                "Bu bir ikili (binary) dosya; metin olarak gösterilemez.",
+                "This is a binary file; it can't be shown as text.",
+                "Dies ist eine Binärdatei; sie kann nicht als Text angezeigt werden.",
+            )
+            .into());
             return;
         }
         let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&bytes);
@@ -624,7 +633,7 @@ impl FileView {
                 true
             }
             Err(e) => {
-                self.problem = Some(format!("Kaydedilemedi: {e}").into());
+                self.problem = Some(format!("{}: {e}", crate::i18n::t("Kaydedilemedi", "Couldn't save", "Speichern fehlgeschlagen")).into());
                 cx.notify();
                 false
             }
@@ -931,7 +940,7 @@ impl FileView {
             window.focus(&input.focus_handle(cx));
             return;
         }
-        let input = cx.new(|cx| TextInput::new(&initial, "Dosyada ara…", cx));
+        let input = cx.new(|cx| TextInput::new(&initial, crate::i18n::t("Dosyada ara…", "Find in file…", "In Datei suchen…"), cx));
         let sub = cx.subscribe_in(&input, window, |this, _, ev: &InputEvent, window, cx| match ev {
             InputEvent::Changed => {
                 this.search(cx);
@@ -1265,8 +1274,8 @@ impl FileView {
     fn status(&self) -> String {
         let line = &self.lines[self.cursor.line];
         let col = char_col(&expand(line), to_disp(line, self.cursor.col)) + 1;
-        let sel = self.selection().map(|(a, b)| format!(" ({} seçili)", self.text_range(a, b).chars().count())).unwrap_or_default();
-        format!("Satır {}, Sütun {col}{sel}", self.cursor.line + 1)
+        let sel = self.selection().map(|(a, b)| format!(" ({} {})", self.text_range(a, b).chars().count(), crate::i18n::t("seçili", "selected", "ausgewählt"))).unwrap_or_default();
+        format!("{} {}, {} {col}{sel}", crate::i18n::t("Satır", "Ln", "Zeile"), self.cursor.line + 1, crate::i18n::t("Sütun", "Col", "Spalte"))
     }
 }
 
@@ -1311,8 +1320,8 @@ impl Render for FileView {
             .text_color(t.ui_muted)
             .child(div().flex_none().font_family("Segoe Fluent Icons").text_size(px(11.)).text_color(t.ui_accent).child("\u{E8A5}"))
             .child(div().flex_1().min_w_0().truncate().child(self.path.to_string_lossy().into_owned()))
-            .when(self.read_only, |d| d.child(div().flex_none().text_color(gpui::rgb(0xf59e0b)).child("salt okunur")))
-            .when(self.dirty, |d| d.child(div().flex_none().text_color(t.ui_accent).child("kaydedilmedi · Ctrl+S")))
+            .when(self.read_only, |d| d.child(div().flex_none().text_color(gpui::rgb(0xf59e0b)).child(crate::i18n::t("salt okunur", "read-only", "schreibgeschützt"))))
+            .when(self.dirty, |d| d.child(div().flex_none().text_color(t.ui_accent).child(crate::i18n::t("kaydedilmedi · Ctrl+S", "unsaved · Ctrl+S", "nicht gespeichert · Strg+S"))))
             .child(div().flex_none().child(self.status()))
             .child(div().flex_none().child(if self.crlf { "CRLF" } else { "LF" }));
 
@@ -1386,9 +1395,9 @@ impl Render for FileView {
             .children(self.find.as_ref().map(|find| {
                 let count = match (find.current, find.matches.len()) {
                     (_, 0) if find.input.read(cx).text().is_empty() => String::new(),
-                    (_, 0) => "sonuç yok".to_string(),
+                    (_, 0) => crate::i18n::t("sonuç yok", "no results", "keine Treffer").to_string(),
                     (Some(c), n) => format!("{}/{n}", c + 1),
-                    (None, n) => format!("{n} sonuç"),
+                    (None, n) => format!("{n} {}", crate::i18n::t("sonuç", "results", "Treffer")),
                 };
                 div()
                     .flex_none()
@@ -1419,7 +1428,7 @@ impl Render for FileView {
                             .child(find.input.clone()),
                     )
                     .child(div().flex_none().text_color(t.ui_muted).child(count))
-                    .child(div().flex_none().text_size(px(11.)).text_color(t.ui_muted).child("Enter/F3 sonraki · ↑↓ · Esc"))
+                    .child(div().flex_none().text_size(px(11.)).text_color(t.ui_muted).child(crate::i18n::t("Enter/F3 sonraki · ↑↓ · Esc", "Enter/F3 next · ↑↓ · Esc", "Enter/F3 weiter · ↑↓ · Esc")))
             }))
             .child(body)
     }

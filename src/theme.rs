@@ -142,7 +142,11 @@ fn parse_hex(value: &str) -> Option<Rgb> {
 impl Theme {
     /// config.toml'daki `[colors]` girdisini uygular.
     pub fn set_color(&mut self, name: &str, value: &str) -> Result<(), String> {
-        let c = parse_hex(value).ok_or_else(|| format!("renk anlaşılamadı: {name} = \"{value}\" (#rrggbb olmalı)"))?;
+        let c = parse_hex(value).ok_or_else(|| match crate::i18n::lang() {
+            crate::i18n::Lang::Tr => format!("renk anlaşılamadı: {name} = \"{value}\" (#rrggbb olmalı)"),
+            crate::i18n::Lang::En => format!("invalid color: {name} = \"{value}\" (expected #rrggbb)"),
+            crate::i18n::Lang::De => format!("ungültige Farbe: {name} = \"{value}\" (erwartet #rrggbb)"),
+        })?;
         const ANSI: [&str; 16] = [
             "black", "red", "green", "yellow", "blue", "magenta", "cyan", "white", //
             "bright_black", "bright_red", "bright_green", "bright_yellow", "bright_blue",
@@ -169,7 +173,7 @@ impl Theme {
             }
             "accent" => self.ui_accent = hsla(c),
             "accent2" => self.ui_accent2 = hsla(c),
-            _ => return Err(format!("bilinmeyen renk adı: {name}")),
+            _ => return Err(format!("{}: {name}", crate::i18n::t("bilinmeyen renk adı", "unknown color name", "unbekannter Farbname"))),
         }
         Ok(())
     }
