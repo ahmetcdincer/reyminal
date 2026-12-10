@@ -7,6 +7,7 @@ use super::{
     view::{alpha, icon},
 };
 use crate::{
+    i18n::{pick, t as tr},
     input::{InputEvent, TextInput},
     keymap::{Binding, COMMANDS, Command, info_of},
     settings::Settings,
@@ -17,7 +18,7 @@ impl Workspace {
     /// Arama kutusunu hazırlar (sayfa ilk açıldığında).
     pub(super) fn ensure_key_search(&mut self, window: &mut gpui::Window, cx: &mut Context<Self>) {
         if self.key_search.is_none() {
-            let input = cx.new(|cx| TextInput::new("", "Kısayol ara…", cx));
+            let input = cx.new(|cx| TextInput::new("", tr("Kısayol ara…", "Search shortcuts…", "Tastenkürzel suchen…"), cx));
             cx.subscribe(&input, |_, _, ev: &InputEvent, cx| {
                 if matches!(ev, InputEvent::Changed) {
                     cx.notify();
@@ -46,13 +47,18 @@ impl Workspace {
         if (key == "backspace" || key == "delete") && plain {
             self.write_keys(info.id, Some(String::new()), cx);
             self.recording = None;
-            self.key_note = Some((command, "Kısayol kaldırıldı".into()));
+            self.key_note = Some((command, tr("Kısayol kaldırıldı", "Shortcut removed", "Tastenkürzel entfernt").into()));
             return;
         }
         let Some(binding) = Binding::from_keystroke(k) else { return }; // yalnız Ctrl/Shift/Alt basıldı
         let function_key = binding.key.len() > 1 && binding.key.starts_with('f') && binding.key[1..].chars().all(|c| c.is_ascii_digit());
         if !(binding.ctrl || binding.alt || binding.win || function_key) {
-            self.key_note = Some((command, "Ctrl, Alt ya da Win ile birlikte basmalısın (F tuşları hariç)".into()));
+            self.key_note = Some((command, tr(
+                    "Ctrl, Alt ya da Win ile birlikte basmalısın (F tuşları hariç)",
+                    "Press together with Ctrl, Alt or Win (except F keys)",
+                    "Zusammen mit Strg, Alt oder Win drücken (außer F-Tasten)",
+                )
+                .into()));
             cx.notify();
             return;
         }
@@ -62,7 +68,15 @@ impl Workspace {
             // Tuş başka komuttaysa oradan alınır.
             let rest: Vec<String> = keymap.bindings(other).iter().filter(|b| **b != binding).map(Binding::to_config).collect();
             self.write_keys(info_of(other).id, Some(rest.join(", ")), cx);
-            note = Some(format!("“{}” komutundan alındı", info_of(other).label).into());
+            let name = info_of(other).label();
+            note = Some(
+                pick(
+                    format!("“{name}” komutundan alındı"),
+                    format!("Taken from “{name}”"),
+                    format!("Von „{name}“ übernommen"),
+                )
+                .into(),
+            );
         }
         self.write_keys(info.id, Some(binding.to_config()), cx);
         self.recording = None;
@@ -75,7 +89,14 @@ impl Workspace {
         let value = value.map(|v| format!("\"{v}\""));
         match Settings::set_value("keys", id, value.as_deref()) {
             Ok(()) => Settings::reload(cx),
-            Err(e) => self.show_toast(format!("Kısayol kaydedilemedi: {e}"), cx),
+            Err(e) => self.show_toast(
+                pick(
+                    format!("Kısayol kaydedilemedi: {e}"),
+                    format!("Couldn't save shortcut: {e}"),
+                    format!("Tastenkürzel konnte nicht gespeichert werden: {e}"),
+                ),
+                cx,
+            ),
         }
     }
 
@@ -90,12 +111,12 @@ impl Workspace {
         for info in COMMANDS {
             let bindings = keymap.bindings(info.command);
             let text = bindings.iter().map(Binding::display).collect::<Vec<_>>().join(" ").to_lowercase();
-            if !query.is_empty() && !info.label.to_lowercase().contains(&query) && !text.contains(&query) {
+            if !query.is_empty() && !info.label().to_lowercase().contains(&query) && !text.contains(&query) {
                 continue;
             }
             shown += 1;
-            if info.category != category {
-                category = info.category;
+            if info.category() != category {
+                category = info.category();
                 list = list.child(
                     div()
                         .pt(px(18.))
@@ -106,10 +127,10 @@ impl Workspace {
                         .child(category.to_uppercase()),
                 );
             }
-            list = list.child(self.key_row(info.command, info.label, bindings, keymap.is_custom(info.command), t, cx));
+            list = list.child(self.key_row(info.command, info.label(), bindings, keymap.is_custom(info.command), t, cx));
         }
         if shown == 0 {
-            list = list.child(div().py(px(24.)).text_size(px(12.5)).text_color(t.ui_muted).child("Eşleşen kısayol yok"));
+            list = list.child(div().py(px(24.)).text_size(px(12.5)).text_color(t.ui_muted).child(tr("Eşleşen kısayol yok", "No matching shortcuts", "Keine passenden Tastenkürzel")));
         }
 
         let search = div()
@@ -143,18 +164,22 @@ impl Workspace {
             .when(any_custom, |d| d.cursor_pointer().hover(|st| st.bg(t.ui_hover)))
             .when(any_custom, |d| d.on_click(cx.listener(|this, _, window, cx| this.perform(Action::ResetAllKeys, window, cx))))
             .child(icon(0xE72C, 10.))
-            .child("Tümünü sıfırla");
+            .child(tr("Tümünü sıfırla", "Reset all", "Alle zurücksetzen"));
 
         div()
             .flex()
             .flex_col()
-            .child(div().pt(px(22.)).pb(px(4.)).text_size(px(14.)).font_weight(gpui::FontWeight::SEMIBOLD).child("Klavye kısayolları"))
+            .child(div().pt(px(22.)).pb(px(4.)).text_size(px(14.)).font_weight(gpui::FontWeight::SEMIBOLD).child(tr("Klavye kısayolları", "Keyboard shortcuts", "Tastenkürzel")))
             .child(
                 div()
                     .pb(px(10.))
                     .text_size(px(11.5))
                     .text_color(t.ui_muted)
-                    .child("Değiştirmek için kısayola tıkla ve yeni tuşlara bas. Esc vazgeçer, Backspace kısayolu kaldırır."),
+                    .child(tr(
+                        "Değiştirmek için kısayola tıkla ve yeni tuşlara bas. Esc vazgeçer, Backspace kısayolu kaldırır.",
+                        "Click a shortcut and press new keys to change it. Esc cancels, Backspace removes the shortcut.",
+                        "Zum Ändern auf ein Tastenkürzel klicken und neue Tasten drücken. Esc bricht ab, Rücktaste entfernt das Tastenkürzel.",
+                    )),
             )
             .child(div().flex().gap(px(8.)).child(search).child(reset_all))
             .child(list)
@@ -184,16 +209,16 @@ impl Workspace {
         };
 
         let chips: AnyElement = if recording {
-            div().text_size(px(12.)).text_color(t.ui_accent).child("Tuşlara bas…").into_any_element()
+            div().text_size(px(12.)).text_color(t.ui_accent).child(tr("Tuşlara bas…", "Press keys…", "Tasten drücken…")).into_any_element()
         } else if bindings.is_empty() {
-            div().text_size(px(12.)).text_color(alpha(t.ui_muted, 0.8)).child("Yok").into_any_element()
+            div().text_size(px(12.)).text_color(alpha(t.ui_muted, 0.8)).child(tr("Yok", "None", "Keine")).into_any_element()
         } else {
             div()
                 .flex()
                 .items_center()
                 .gap(px(10.))
                 .children(bindings.iter().enumerate().flat_map(|(n, b)| {
-                    let sep = (n > 0).then(|| div().text_size(px(11.)).text_color(t.ui_muted).child("ya da").into_any_element());
+                    let sep = (n > 0).then(|| div().text_size(px(11.)).text_color(t.ui_muted).child(tr("ya da", "or", "oder")).into_any_element());
                     let keys = div().flex().items_center().gap(px(3.)).children(b.display_parts().into_iter().map(kbd)).into_any_element();
                     sep.into_iter().chain(std::iter::once(keys))
                 }))
@@ -251,7 +276,7 @@ impl Workspace {
                     .flex()
                     .flex_col()
                     .child(div().text_size(px(13.)).child(label))
-                    .when(custom && note.is_none(), |d| d.child(div().text_size(px(11.)).text_color(t.ui_muted).child("Değiştirildi")))
+                    .when(custom && note.is_none(), |d| d.child(div().text_size(px(11.)).text_color(t.ui_muted).child(tr("Değiştirildi", "Modified", "Geändert"))))
                     .children(note.map(|n| div().text_size(px(11.)).text_color(t.ui_accent).child(n))),
             )
             .child(control)
