@@ -25,6 +25,8 @@ pub enum ShellEvent {
     Cwd(PathBuf),
     /// Bir komut bitti (PowerShell geçmişinden: çıkış kodu, süre, komut satırı).
     Command { exit: i32, ms: u64, command: String },
+    /// Bir komut başladı (yalnız TapPty içinde kullanılır: süre ölçümü için).
+    Started,
 }
 
 /// Komut bitince ayrıca kendi bildirimimiz gider: `ESC ] 6973;çıkış;ms;base64(komut) ESC \`.
@@ -56,6 +58,164 @@ function global:prompt {
     $osc + (& $global:__ReyminalPrompt)
 }
 "#;
+
+/// bash/zsh/fish entegrasyonu (Linux, macOS). PowerShell'dekiyle aynı bildirimler:
+/// komut satırında OSC 9;9 (klasör), komut bitince OSC 6973 (çıkış;ms;r:komut). Süre
+/// bilinmiyorsa `-` gönderilir; o zaman komutun başladığını bildiren OSC 6975'ten
+/// (bash'in PS0'ı) itibaren Reyminal kendisi ölçer. Kullanıcının kendi ayar dosyaları
+/// (.bashrc, .zshrc, config.fish) önce yüklenir.
+#[cfg_attr(windows, allow(dead_code))]
+pub mod unix {
+    use std::path::{Path, PathBuf};
+
+    pub const BASH_RC: &str = r#"# Reyminal kabuk entegrasyonu (her açılışta yeniden yazılır).
+if [ -n "$REYMINAL_LOGIN" ]; then
+    [ -f /etc/profile ] && . /etc/profile
+    for __reyminal_f in ~/.bash_profile ~/.bash_login ~/.profile; do
+        if [ -f "$__reyminal_f" ]; then . "$__reyminal_f"; break; fi
+    done
+    unset __reyminal_f
+else
+    [ -f ~/.bashrc ] && . ~/.bashrc
+fi
+__reyminal_last=""
+__reyminal_precmd() {
+    local code=$?
+    local n
+    n=$(HISTTIMEFORMAT= builtin history 1)
+    if [ -n "$__reyminal_last" ] && [ "$n" != "$__reyminal_last" ]; then
+        local c="${n#*[0-9]  }"
+        c="${c//[$'\e\a\r\n']/ }"
+        printf '\e]6973;%s;-;r:%s\a' "$code" "$c"
+    fi
+    __reyminal_last="$n"
+    [ -z "$__reyminal_last" ] && __reyminal_last=" "
+    printf '\e]9;9;"%s"\a' "$PWD"
+    return $code
+}
+PROMPT_COMMAND="__reyminal_precmd${PROMPT_COMMAND:+;$PROMPT_COMMAND}"
+PS0="${PS0}\e]6975\a"
+if [ -n "$REYMINAL_RUN" ]; then __reyminal_run="$REYMINAL_RUN"; unset REYMINAL_RUN; eval "$__reyminal_run"; unset __reyminal_run; fi
+"#;
+
+    pub const ZSHENV: &str = r#"# Reyminal kabuk entegrasyonu: kullanıcının kendi dosyaları kendi klasöründen yüklenir.
+__reyminal_dir="$ZDOTDIR"
+ZDOTDIR="${REYMINAL_ZDOTDIR:-$HOME}"
+[ -f "$ZDOTDIR/.zshenv" ] && . "$ZDOTDIR/.zshenv"
+REYMINAL_ZDOTDIR="$ZDOTDIR"
+ZDOTDIR="$__reyminal_dir"
+"#;
+
+    pub const ZPROFILE: &str = r#"__reyminal_dir="$ZDOTDIR"
+ZDOTDIR="$REYMINAL_ZDOTDIR"
+[ -f "$ZDOTDIR/.zprofile" ] && . "$ZDOTDIR/.zprofile"
+ZDOTDIR="$__reyminal_dir"
+"#;
+
+    pub const ZSHRC: &str = r#"ZDOTDIR="$REYMINAL_ZDOTDIR"
+[ -f "$ZDOTDIR/.zshrc" ] && . "$ZDOTDIR/.zshrc"
+unset __reyminal_dir
+zmodload zsh/datetime 2>/dev/null
+autoload -Uz add-zsh-hook
+__reyminal_preexec() { __reyminal_cmd="$1"; __reyminal_start=$EPOCHREALTIME }
+__reyminal_precmd() {
+    local code=$?
+    if [[ -n "$__reyminal_cmd" ]]; then
+        local ms=-
+        [[ -n "$__reyminal_start" && -n "$EPOCHREALTIME" ]] && ms=$(( (EPOCHREALTIME - __reyminal_start) * 1000 ))
+        printf '\e]6973;%s;%s;r:%s\a' "$code" "$ms" "${__reyminal_cmd//[$'\e\a\r\n']/ }"
+        __reyminal_cmd=""
+    fi
+    printf '\e]9;9;"%s"\a' "$PWD"
+}
+add-zsh-hook preexec __reyminal_preexec
+add-zsh-hook precmd __reyminal_precmd
+if [ -n "$REYMINAL_RUN" ]; then __reyminal_run="$REYMINAL_RUN"; unset REYMINAL_RUN; eval "$__reyminal_run"; unset __reyminal_run; fi
+"#;
+
+    pub const FISH_INIT: &str = r#"function __reyminal_postexec --on-event fish_postexec; printf '\e]6973;%s;%s;r:%s\a' $status $CMD_DURATION (string replace -ra '[\e\a\r\n]' ' ' -- $argv[1]); end; function __reyminal_prompt --on-event fish_prompt; printf '\e]9;9;"%s"\a' $PWD; end; if set -q REYMINAL_RUN; set -l r $REYMINAL_RUN; set -e REYMINAL_RUN; eval $r; end"#;
+
+    fn write_if_changed(path: &Path, text: &str) -> bool {
+        if std::fs::read_to_string(path).is_ok_and(|t| t == text) {
+            return true;
+        }
+        if let Some(d) = path.parent() {
+            let _ = std::fs::create_dir_all(d);
+        }
+        std::fs::write(path, text).is_ok()
+    }
+
+    fn kind(program: &str) -> &'static str {
+        let file = program.rsplit('/').next().unwrap_or(program);
+        match file {
+            "bash" => "bash",
+            "zsh" => "zsh",
+            "fish" => "fish",
+            _ => "",
+        }
+    }
+
+    /// Varsayılan kabuk: `$SHELL`, yoksa macOS'ta zsh, Linux'ta bash.
+    pub fn default_program() -> String {
+        std::env::var("SHELL").ok().filter(|s| !s.is_empty()).unwrap_or_else(|| {
+            if cfg!(target_os = "macos") { "/bin/zsh".into() } else { "/bin/bash".into() }
+        })
+    }
+
+    /// Kabuğun argümanları ve ortam değişkenleri (entegrasyon dosyaları `dir` altına yazılır).
+    /// `command` verilirse kabuk açılınca çalıştırılır.
+    pub fn integration(program: &str, dir: Option<&Path>, command: Option<&str>) -> (Vec<String>, Vec<(String, String)>) {
+        // macOS'ta terminaller oturum açma kabuğu başlatır (PATH vb. .zprofile'dan gelir).
+        let login = cfg!(target_os = "macos");
+        let mut env = Vec::new();
+        let mut args = Vec::new();
+        let base: Option<PathBuf> = dir.map(|d| d.join("shell"));
+        match (kind(program), base) {
+            ("bash", Some(base)) => {
+                let rc = base.join("bash-integration.sh");
+                if write_if_changed(&rc, BASH_RC) {
+                    if login {
+                        env.push(("REYMINAL_LOGIN".into(), "1".into()));
+                    }
+                    args.extend(["--rcfile".into(), rc.to_string_lossy().into_owned(), "-i".into()]);
+                } else if login {
+                    args.push("-l".into());
+                }
+            }
+            ("zsh", Some(base)) => {
+                let zdir = base.join("zsh");
+                let ok = write_if_changed(&zdir.join(".zshenv"), ZSHENV)
+                    && write_if_changed(&zdir.join(".zprofile"), ZPROFILE)
+                    && write_if_changed(&zdir.join(".zshrc"), ZSHRC);
+                if ok {
+                    if let Ok(orig) = std::env::var("ZDOTDIR") {
+                        env.push(("REYMINAL_ZDOTDIR".into(), orig));
+                    }
+                    env.push(("ZDOTDIR".into(), zdir.to_string_lossy().into_owned()));
+                }
+                if login {
+                    args.push("-l".into());
+                }
+            }
+            ("fish", _) => {
+                args.extend(["--init-command".into(), FISH_INIT.into()]);
+                if login {
+                    args.push("-l".into());
+                }
+            }
+            _ => {
+                if login {
+                    args.push("-l".into());
+                }
+            }
+        }
+        if let Some(cmd) = command {
+            // Komut kabuk hazır olunca yazılır gibi çalışsın: entegrasyon ortam değişkeniyle.
+            env.push(("REYMINAL_RUN".into(), cmd.into()));
+        }
+        (args, env)
+    }
+}
 
 pub fn is_powershell(program: &str) -> bool {
     let file = program.rsplit(['\\', '/']).next().unwrap_or(program).to_ascii_lowercase();
@@ -139,19 +299,35 @@ fn parse_osc(payload: &[u8]) -> Option<ShellEvent> {
     if let Some(rest) = text.strip_prefix("6973;") {
         let mut parts = rest.splitn(3, ';');
         let exit = parts.next()?.trim().parse().ok()?;
-        let ms = parts.next()?.trim().parse().ok()?;
-        let bytes = base64::engine::general_purpose::STANDARD.decode(parts.next().unwrap_or("").trim()).ok()?;
-        return Some(ShellEvent::Command { exit, ms, command: String::from_utf8_lossy(&bytes).into_owned() });
+        // "-": süre bilinmiyor (TapPty komutun başlangıcından ölçer); 0 yazılır, sonra düzeltilir.
+        let ms = match parts.next()?.trim() {
+            "-" => u64::MAX,
+            m => m.parse::<f64>().ok()? as u64,
+        };
+        let raw = parts.next().unwrap_or("");
+        // "r:" öneki: komut düz metin (bash/zsh/fish); yoksa base64 (PowerShell).
+        let command = match raw.strip_prefix("r:") {
+            Some(text) => text.trim().to_string(),
+            None => String::from_utf8_lossy(&base64::engine::general_purpose::STANDARD.decode(raw.trim()).ok()?).into_owned(),
+        };
+        return Some(ShellEvent::Command { exit, ms, command });
+    }
+    if text == "6975" {
+        return Some(ShellEvent::Started);
     }
     if let Some(path) = text.strip_prefix("9;9;") {
         let path = path.trim().trim_matches('"');
         return (!path.is_empty()).then(|| ShellEvent::Cwd(PathBuf::from(path)));
     }
     if let Some(url) = text.strip_prefix("7;file://") {
-        // file://host/C:/yol → C:/yol
-        let path = url.find('/').map(|i| &url[i + 1..])?;
-        let decoded = percent_decode(path);
-        return Some(ShellEvent::Cwd(PathBuf::from(decoded.replace('/', "\\"))));
+        let i = url.find('/')?;
+        if cfg!(windows) {
+            // file://host/C:/yol → C:\yol
+            let decoded = percent_decode(&url[i + 1..]);
+            return Some(ShellEvent::Cwd(PathBuf::from(decoded.replace('/', "\\"))));
+        }
+        // file://host/home/me → /home/me
+        return Some(ShellEvent::Cwd(PathBuf::from(percent_decode(&url[i..]))));
     }
     None
 }
@@ -180,11 +356,13 @@ pub struct TapPty {
     inner: Pty,
     scanner: OscScanner,
     events: UnboundedSender<ShellEvent>,
+    /// Komutun başladığı an (OSC 6975); süresi bildirilmeyen komutlar için.
+    started: Option<std::time::Instant>,
 }
 
 impl TapPty {
     pub fn new(inner: Pty, events: UnboundedSender<ShellEvent>) -> Self {
-        Self { inner, scanner: OscScanner::new(), events }
+        Self { inner, scanner: OscScanner::new(), events, started: None }
     }
 }
 
@@ -192,10 +370,18 @@ impl io::Read for TapPty {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         let n = self.inner.reader().read(buf)?;
         let events = &self.events;
-        self.scanner.feed(&buf[..n], |payload| {
-            if let Some(ev) = parse_osc(payload) {
+        let started = &mut self.started;
+        self.scanner.feed(&buf[..n], |payload| match parse_osc(payload) {
+            Some(ShellEvent::Started) => *started = Some(std::time::Instant::now()),
+            Some(ShellEvent::Command { exit, ms, command }) => {
+                let begun = started.take();
+                let ms = if ms == u64::MAX { begun.map_or(0, |t| t.elapsed().as_millis() as u64) } else { ms };
+                let _ = events.unbounded_send(ShellEvent::Command { exit, ms, command });
+            }
+            Some(ev) => {
                 let _ = events.unbounded_send(ev);
             }
+            None => {}
         });
         Ok(n)
     }
@@ -265,6 +451,21 @@ mod tests {
             }
             other => panic!("{other:?}"),
         }
+    }
+
+    #[test]
+    fn parses_raw_command() {
+        match parse_osc(b"6973;0;-;r:ls -la") {
+            Some(ShellEvent::Command { exit, ms, command }) => {
+                assert_eq!((exit, ms, command.as_str()), (0, u64::MAX, "ls -la"));
+            }
+            other => panic!("{other:?}"),
+        }
+        match parse_osc(b"6973;2;1234.5;r:make") {
+            Some(ShellEvent::Command { ms, .. }) => assert_eq!(ms, 1234),
+            other => panic!("{other:?}"),
+        }
+        assert!(matches!(parse_osc(b"6975"), Some(ShellEvent::Started)));
     }
 
     #[test]

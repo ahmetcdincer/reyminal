@@ -557,8 +557,31 @@ impl Settings {
         }
     }
 
+    /// Windows: `%APPDATA%/reyminal`; macOS: `~/Library/Application Support/reyminal`;
+    /// Linux: `$XDG_CONFIG_HOME/reyminal` (yoksa `~/.config/reyminal`).
     pub fn config_dir() -> Option<PathBuf> {
-        std::env::var_os("APPDATA").map(|p| PathBuf::from(p).join("reyminal"))
+        #[cfg(windows)]
+        {
+            std::env::var_os("APPDATA").map(|p| PathBuf::from(p).join("reyminal"))
+        }
+        #[cfg(target_os = "macos")]
+        {
+            std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Library/Application Support/reyminal"))
+        }
+        #[cfg(not(any(windows, target_os = "macos")))]
+        {
+            std::env::var_os("XDG_CONFIG_HOME")
+                .filter(|p| !p.is_empty())
+                .map(PathBuf::from)
+                .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))
+                .map(|d| d.join("reyminal"))
+        }
+    }
+
+    /// Kullanıcının ev klasörü.
+    pub fn home_dir() -> Option<PathBuf> {
+        let var = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
+        std::env::var_os(var).filter(|p| !p.is_empty()).map(PathBuf::from)
     }
 
     pub fn config_path() -> Option<PathBuf> {

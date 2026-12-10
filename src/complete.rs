@@ -36,10 +36,23 @@ impl Completion {
         if entry.is_dir {
             path.push(self.sep);
         }
-        let quote = self.quote.or_else(|| path.contains([' ', '\'', '(', ')', '{', '}', '&', ';', ',', '`', '$']).then_some('\''));
+        const SPECIAL: [char; 11] = [' ', '\'', '(', ')', '{', '}', '&', ';', ',', '`', '$'];
+        // POSIX kabuklarda tırnak içindeki ~ açılmaz: tırnak yerine özel karakterler kaçırılır.
+        if !cfg!(windows) && self.quote.is_none() {
+            let mut out = String::with_capacity(path.len() + 4);
+            for c in path.chars() {
+                if SPECIAL.contains(&c) || c == '"' || c == '\\' {
+                    out.push('\\');
+                }
+                out.push(c);
+            }
+            return out;
+        }
+        let quote = self.quote.or_else(|| path.contains(SPECIAL).then_some('\''));
         match quote {
-            // PowerShell tek tırnak içinde ' karakteri '' olarak yazılır.
-            Some('\'') => format!("'{}'", path.replace('\'', "''")),
+            // PowerShell tek tırnakta ' → '', POSIX kabuklarda '\''
+            Some('\'') if cfg!(windows) => format!("'{}'", path.replace('\'', "''")),
+            Some('\'') => format!("'{}'", path.replace('\'', "'\\''")),
             Some(q) => format!("{q}{path}{q}"),
             None => path,
         }
@@ -52,6 +65,9 @@ const PATH_COMMANDS: &[&str] = &[
     "get-content", "code", "notepad", "rm", "del", "erase", "rd", "rmdir", "remove-item", "ri", "cp", "copy", "copy-item",
     "cpi", "mv", "move", "move-item", "mi", "ren", "rename-item", "rni", "ii", "invoke-item", "start", "explorer", "vim",
     "nvim", "vi", "nano", "less", "more", "python", "py", "node", "bat", "tail", "head", "mkdir", "md",
+    // Linux / macOS
+    "open", "xdg-open", "touch", "source", "sh", "bash", "zsh", "python3", "chmod", "chown", "ln", "du", "stat", "file",
+    "tar", "unzip", "emacs", "micro", "hx",
 ];
 
 /// Yalnızca klasör öneren komutlar.
@@ -91,13 +107,19 @@ fn split_words(line: &str) -> Vec<String> {
     words
 }
 
+/// Yol ayırıcıları: Windows'ta / ve \, Linux/macOS'ta yalnız / (\ orada kaçış karakteri).
+#[cfg(windows)]
+const SEPS: &[char] = &['/', '\\'];
+#[cfg(not(windows))]
+const SEPS: &[char] = &['/'];
+
 fn looks_like_path(token: &str) -> bool {
     let t = token.trim_start_matches(['"', '\'']);
     let b = t.as_bytes();
-    t.contains(['/', '\\'])
+    t.contains(SEPS)
         || t.starts_with('~')
         || t.starts_with('.') && t.len() > 1
-        || (b.len() >= 2 && b[0].is_ascii_alphabetic() && b[1] == b':')
+        || (cfg!(windows) && b.len() >= 2 && b[0].is_ascii_alphabetic() && b[1] == b':')
 }
 
 /// Komut satırının imleçten önceki kısmı için öneriler. `cwd` kabuğun klasörü,
@@ -128,26 +150,26 @@ pub fn complete(line: &str, cwd: &Path, home: Option<&Path>, list: &mut dyn FnMu
     }
     let raw = if quote == Some('\'') { raw.replace("''", "'") } else { raw.to_string() };
 
-    let (mut base, prefix) = match raw.rfind(['/', '\\']) {
+    let (mut base, prefix) = match raw.rfind(SEPS) {
         Some(i) => (raw[..=i].to_string(), raw[i + 1..].to_string()),
         None => (String::new(), raw.clone()),
     };
     let mut prefix = prefix;
     // "D:" tek başına: o sürücünün kökü.
     let b = raw.as_bytes();
-    if base.is_empty() && b.len() == 2 && b[0].is_ascii_alphabetic() && b[1] == b':' {
+    if cfg!(windows) && base.is_empty() && b.len() == 2 && b[0].is_ascii_alphabetic() && b[1] == b':' {
         base = format!("{raw}\\");
         prefix.clear();
     }
     // "~" tek başına: ev klasörü.
     if base.is_empty() && raw == "~" {
-        base = "~\\".into();
+        base = if cfg!(windows) { "~\\".into() } else { "~/".into() };
         prefix.clear();
     }
-    let sep = if raw.contains('/') && !raw.contains('\\') { '/' } else { '\\' };
+    let sep = if !cfg!(windows) || (raw.contains('/') && !raw.contains('\\')) { '/' } else { '\\' };
 
     let dir = if let Some(rest) = base.strip_prefix('~') {
-        home?.join(rest.trim_start_matches(['/', '\\']))
+        home?.join(rest.trim_start_matches(SEPS))
     } else if base.is_empty() {
         cwd.to_path_buf()
     } else {
@@ -188,8 +210,9 @@ pub fn read_dir(dir: &Path) -> Option<Vec<Entry>> {
                         // FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM
                         e.metadata().is_ok_and(|m| m.file_attributes() & 0x6 != 0)
                     }
+                    // Linux/macOS: nokta ile başlayanlar gizli (önek yazılınca görünür).
                     #[cfg(not(windows))]
-                    false
+                    e.file_name().to_string_lossy().starts_with('.')
                 };
                 Entry {
                     name: e.file_name().to_string_lossy().into_owned(),
@@ -202,7 +225,39 @@ pub fn read_dir(dir: &Path) -> Option<Vec<Entry>> {
     )
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(windows)))]
+mod unix_tests {
+    use super::*;
+
+    fn fake(dir: &Path) -> Option<Vec<Entry>> {
+        let e = |n: &str, d: bool| Entry { name: n.into(), is_dir: d, hidden: n.starts_with('.') };
+        Some(match dir.to_string_lossy().trim_end_matches('/') {
+            "/home/me" => vec![e("Projects", true), e(".config", true), e("notes.md", false)],
+            "/home/me/Projects" => vec![e("reyminal", true), e("My App", true)],
+            "" => vec![e("home", true), e("etc", true), e("tmp", true)],
+            _ => return None,
+        })
+    }
+
+    fn run(line: &str) -> Option<Completion> {
+        complete(line, Path::new("/home/me"), Some(Path::new("/home/me")), &mut fake)
+    }
+
+    #[test]
+    fn unix_paths() {
+        let c = run("cd /").unwrap();
+        assert_eq!(c.replacement(&c.entries[0]), "/etc/");
+        let c = run("cd Pro").unwrap();
+        assert_eq!(c.replacement(&c.entries[0]), "Projects/");
+        let c = run("cd ~/Projects/My").unwrap();
+        assert_eq!(c.replacement(&c.entries[0]), "~/Projects/My\\ App/");
+        let c = run("cd ~").unwrap();
+        assert_eq!(c.replacement(&c.entries[0]), "~/Projects/");
+        assert!(run("cd C:").is_none());
+    }
+}
+
+#[cfg(all(test, windows))]
 mod tests {
     use super::*;
 

@@ -196,14 +196,15 @@ impl Binding {
         if self.ctrl {
             parts.push(crate::i18n::t("Ctrl", "Ctrl", "Strg").to_string());
         }
+        let mac = cfg!(target_os = "macos");
         if self.alt {
-            parts.push("Alt".to_string());
+            parts.push(if mac { "Option" } else { "Alt" }.to_string());
         }
         if self.shift {
             parts.push("Shift".to_string());
         }
         if self.win {
-            parts.push("Win".to_string());
+            parts.push(if mac { "Cmd" } else if cfg!(windows) { "Win" } else { "Super" }.to_string());
         }
         parts.push(display_key(&self.key));
         parts
@@ -277,6 +278,15 @@ pub struct Keymap {
     custom: Vec<Command>,
 }
 
+/// macOS'ta varsayılan kısayoldaki `ctrl` → `cmd` (Ctrl+Tab gibi sekme geçişleri hariç).
+fn platform_default(d: &str) -> String {
+    if cfg!(target_os = "macos") && !d.ends_with("+tab") {
+        d.split('+').map(|p| if p == "ctrl" { "cmd" } else { p }).collect::<Vec<_>>().join("+")
+    } else {
+        d.to_string()
+    }
+}
+
 impl Keymap {
     pub fn new(overrides: &HashMap<String, String>, errors: &mut Vec<String>) -> Self {
         let mut map = Keymap::default();
@@ -297,7 +307,8 @@ impl Keymap {
                     }
                     list
                 }
-                None => info.defaults.iter().filter_map(|d| Binding::parse(d)).collect(),
+                // macOS: varsayılan kısayollarda Ctrl yerine Cmd (Ctrl terminalde kalır).
+                None => info.defaults.iter().filter_map(|d| Binding::parse(&platform_default(d))).collect(),
             };
             map.bindings.push((info.command, list));
         }

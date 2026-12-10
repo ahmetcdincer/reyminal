@@ -18,7 +18,12 @@ use crate::{
 };
 
 /// Önerilen eş aralıklı yazı tipleri (kurulu olanlar gösterilir; Hack her zaman var).
+#[cfg(windows)]
 const FONTS: [&str; 7] = ["Hack", "Cascadia Mono", "Cascadia Code", "Consolas", "JetBrains Mono", "Fira Code", "Lucida Console"];
+#[cfg(target_os = "macos")]
+const FONTS: [&str; 7] = ["Hack", "SF Mono", "Menlo", "Monaco", "JetBrains Mono", "Fira Code", "Courier New"];
+#[cfg(all(not(windows), not(target_os = "macos")))]
+const FONTS: [&str; 7] = ["Hack", "DejaVu Sans Mono", "Ubuntu Mono", "Noto Sans Mono", "JetBrains Mono", "Fira Code", "Liberation Mono"];
 const ACCENTS: [u32; 6] = [0xd9a35e, 0x8fa3b8, 0x8fae8a, 0xb48ead, 0xc28c7a, 0xb0b4ba];
 
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
@@ -520,19 +525,33 @@ impl Workspace {
     fn general_page(&self, s: &Settings, t: &Theme, cx: &mut Context<Self>) -> AnyElement {
         let program = s.shell_program.clone().unwrap_or_default().to_ascii_lowercase();
         let file = program.rsplit(['\\', '/']).next().unwrap_or("").to_string();
-        let has_pwsh =
-            std::env::var_os("PATH").is_some_and(|paths| std::env::split_paths(&paths).any(|p| p.join("pwsh.exe").is_file()));
         let mut shells: Vec<(SharedString, bool, Action)> =
             vec![(tr("Otomatik", "Automatic", "Automatisch").into(), program.is_empty(), Action::SetConfig("shell", "program", None))];
-        if has_pwsh {
-            shells.push(("PowerShell 7".into(), file == "pwsh.exe" || file == "pwsh", Action::SetConfig("shell", "program", quoted("pwsh.exe"))));
+        if cfg!(windows) {
+            let has_pwsh =
+                std::env::var_os("PATH").is_some_and(|paths| std::env::split_paths(&paths).any(|p| p.join("pwsh.exe").is_file()));
+            if has_pwsh {
+                shells.push(("PowerShell 7".into(), file == "pwsh.exe" || file == "pwsh", Action::SetConfig("shell", "program", quoted("pwsh.exe"))));
+            }
+            shells.push((
+                "Windows PowerShell".into(),
+                file == "powershell.exe" || file == "powershell",
+                Action::SetConfig("shell", "program", quoted("powershell.exe")),
+            ));
+            shells.push((tr("Komut İstemi", "Command Prompt", "Eingabeaufforderung").into(), file == "cmd.exe" || file == "cmd", Action::SetConfig("shell", "program", quoted("cmd.exe"))));
+        } else {
+            // Linux / macOS: /etc/shells'te kayıtlı kabuklardan bilinenler (her biri bir kez).
+            let listed = std::fs::read_to_string("/etc/shells").unwrap_or_default();
+            let mut seen: Vec<&str> = Vec::new();
+            for path in listed.lines().map(str::trim).filter(|l| l.starts_with('/')) {
+                let name = path.rsplit('/').next().unwrap_or(path);
+                if !matches!(name, "bash" | "zsh" | "fish" | "pwsh" | "nu") || seen.contains(&name) || !std::path::Path::new(path).exists() {
+                    continue;
+                }
+                seen.push(name);
+                shells.push((name.to_string().into(), file == name, Action::SetConfig("shell", "program", quoted(path))));
+            }
         }
-        shells.push((
-            "Windows PowerShell".into(),
-            file == "powershell.exe" || file == "powershell",
-            Action::SetConfig("shell", "program", quoted("powershell.exe")),
-        ));
-        shells.push((tr("Komut İstemi", "Command Prompt", "Eingabeaufforderung").into(), file == "cmd.exe" || file == "cmd", Action::SetConfig("shell", "program", quoted("cmd.exe"))));
 
         let models = [("Haiku", "haiku"), ("Sonnet", "sonnet"), ("Opus", "opus")]
             .into_iter()

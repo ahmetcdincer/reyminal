@@ -20,6 +20,14 @@ raw-window-handle = "0.6"
 # Panodaki ekran alıntısını PNG'ye çevirmek için (GPUI zaten kullanıyor).
 image = "0.25"
 
+# Linux: Wayland ve X11 penceresi; macOS: Metal gölgelendiricileri çalışırken derlenir
+# (derleme makinesinde Xcode'un metal aracı gerekmesin).
+[target.'cfg(target_os = "linux")'.dependencies]
+gpui = { version = "0.2.2", default-features = false, features = ["wayland", "x11", "font-kit"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+gpui = { version = "0.2.2", default-features = false, features = ["font-kit", "runtime_shaders"] }
+
 [build-dependencies]
 embed-resource = "3"
 

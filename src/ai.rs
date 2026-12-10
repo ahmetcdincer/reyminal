@@ -94,10 +94,16 @@ Terminalausgabe:\n```\n{output}\n```",
 }
 
 fn base_command(fallback: bool) -> Command {
-    let mut cmd = if fallback {
+    let mut cmd = if fallback && cfg!(windows) {
         // npm kurulumu: claude.cmd, ancak cmd üzerinden çalışır.
         let mut c = Command::new("cmd");
         c.args(["/D", "/C", "claude"]);
+        c
+    } else if fallback {
+        // macOS/Linux: pencereli uygulamanın PATH'i kısa olabilir (Dock'tan açılınca);
+        // kullanıcının oturum kabuğu PATH'i kurar, `claude` oradan bulunur.
+        let mut c = Command::new(crate::shell::unix::default_program());
+        c.args(["-lc", "exec claude \"$@\"", "claude"]);
         c
     } else {
         Command::new("claude")
@@ -118,7 +124,7 @@ pub fn summarize(dir: &Path, branch: Option<&str>, output: &str, model: &str) ->
         let mut cmd = base_command(fallback);
         cmd.args(["-p", "--output-format", "json", "--model", model, "--tools", "", "--strict-mcp-config"])
             .arg("--no-session-persistence");
-        if !fallback {
+        if !fallback || !cfg!(windows) {
             // cmd.exe tırnakları bozabildiği için şema yalnızca doğrudan çağrıda verilir.
             cmd.args(["--json-schema", SCHEMA]);
         }

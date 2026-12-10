@@ -5,14 +5,14 @@
 <h1 align="center">Reyminal</h1>
 
 <p align="center">
-  Windows için hızlı ve hafif bir terminal — Rust ile yazıldı, boştayken %0 CPU.
+  Windows, macOS ve Linux için hızlı ve hafif bir terminal — Rust ile yazıldı, boştayken %0 CPU.
   <br>
   <a href="README.md">English</a> · <b>Türkçe</b>
 </p>
 
 <p align="center">
   <a href="https://github.com/ahmetcdincer/reyminal/releases/latest"><img src="https://img.shields.io/github/v/release/ahmetcdincer/reyminal?label=indir&color=d9a35e" alt="İndir"></a>
-  <img src="https://img.shields.io/badge/platform-Windows%2010%2F11-2b2d31" alt="Windows">
+  <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-2b2d31" alt="Windows | macOS | Linux">
   <img src="https://img.shields.io/badge/lisans-MIT-2b2d31" alt="MIT">
 </p>
 
@@ -77,9 +77,21 @@ değişikliği bildirdiğinde.
 
 ## Kurulum
 
-[**Releases**](https://github.com/ahmetcdincer/reyminal/releases/latest) sayfasından
-`reyminal-vX.Y.Z-windows-x64.exe` dosyasını (ya da `.zip`'i) indirip çalıştır. Kurulum ve yönetici
-izni gerekmez. `main`'e her push'ta yeni sürüm kendiliğinden derlenip yayımlanır.
+[**Releases**](https://github.com/ahmetcdincer/reyminal/releases/latest) sayfasından indir. `main`'e
+her push'ta yeni sürüm kendiliğinden derlenip yayımlanır.
+
+- **Windows 10/11** — `reyminal-vX.Y.Z-windows-x64.exe` (ya da `.zip`). Çalıştırman yeterli; kurulum
+  ve yönetici izni gerekmez.
+- **macOS 11+** (Apple Silicon ve Intel) — `reyminal-vX.Y.Z-macos-universal.zip`. Aç ve
+  `Reyminal.app`'i *Uygulamalar*'a taşı. Uygulama Apple onaylı değil; ilk açılışta
+  **sağ tık → Aç → Aç** (ya da `xattr -dr com.apple.quarantine /Applications/Reyminal.app`).
+- **Linux x64** (X11 ve Wayland) — `reyminal-vX.Y.Z-linux-x64.tar.gz`. Açıp `./install.sh` çalıştır:
+  `~/.local/bin`'e ve uygulama menüsüne kurar (`./install.sh --uninstall` kaldırır). Vulkan
+  destekli ekran kartı sürücüsü gerekir.
+
+Kabuk entegrasyonu (geçerli klasör, komut süresi, bildirimler, tamamlama) Windows'ta PowerShell,
+macOS/Linux'ta bash, zsh ve fish ile çalışır; kendi rc dosyaların yine yüklenir. macOS'ta
+kısayollar `Ctrl` yerine `Cmd` ile.
 
 ```
 reyminal [klasör] [-e komut...]
@@ -113,7 +125,8 @@ görsel), sağ tık kopyalar ya da yapıştırır, `Ctrl+tık` bağlantıyı ya 
 
 ## Ayarlar
 
-Ayarlar ekranındaki her şey `%APPDATA%\reyminal\config.toml` dosyasında durur; ilk açılışta açıklamalı
+Ayarlar ekranındaki her şey `config.toml` dosyasında durur (Windows: `%APPDATA%\reyminal`, macOS:
+`~/Library/Application Support/reyminal`, Linux: `~/.config/reyminal`); ilk açılışta açıklamalı
 olarak oluşur. Kaydettiğin anda uygulanır; hata varsa program çökmez, üstte uyarı çıkar. Aynı
 klasördeki diğer dosyalar: `workspace.toml` (gruplar ve sekmeler), `snippets.toml` (kayıtlı komutlar),
 `launch\*.toml` (kayıtlı grup yapılandırmaları).
@@ -137,7 +150,15 @@ toggle_ai = ""           # kısayol yok
 
 ## Kaynaktan derleme
 
-Rust (stable, MSVC araç zinciri) ve Windows SDK (Visual Studio Build Tools ile gelir) gerekir.
+Rust (stable) gerekir. Windows'ta: MSVC araç zinciri ve Windows SDK (Visual Studio Build Tools).
+macOS'ta: Xcode komut satırı araçları. Linux'ta (Debian/Ubuntu):
+
+```
+sudo apt install pkg-config clang libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev \
+  libx11-xcb-dev libxcb1-dev libfontconfig1-dev libfreetype6-dev libvulkan-dev libzstd-dev
+```
+
+Linux/macOS'ta `rust-toolchain.toml` Windows araç zincirini sabitlediği için `cargo +stable build --release` ile derle.
 
 ```
 git clone https://github.com/ahmetcdincer/reyminal
@@ -145,7 +166,7 @@ cd reyminal
 cargo build --release
 ```
 
-Program `target\release\reyminal.exe` olarak çıkar.
+Program `target/release/reyminal` olarak çıkar (Windows'ta `reyminal.exe`).
 
 Reyminal, [GPUI](https://www.gpui.rs/) (Zed'in arayüz çatısı) ve
 [`alacritty_terminal`](https://github.com/alacritty/alacritty) üzerine kurulu. GPUI, boştaki pencerenin

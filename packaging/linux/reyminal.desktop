@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Reyminal
+GenericName=Terminal
+Comment=Fast, lightweight terminal
+Comment[tr]=Az kaynak tüketen, hızlı bir terminal
+Comment[de]=Schnelles, ressourcenschonendes Terminal
+Exec=reyminal
+Icon=reyminal
+Terminal=false
+Categories=System;TerminalEmulator;
+Keywords=shell;prompt;command;commandline;terminal;
+StartupWMClass=Reyminal

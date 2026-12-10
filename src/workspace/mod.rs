@@ -44,6 +44,7 @@ const LONG_COMMAND_MS: u64 = 10_000;
 
 /// Pencere arkadaysa görev çubuğundaki simgeyi, pencere öne gelene kadar yanıp söndürür
 /// (Windows'un kendi zamanlayıcısıyla; bizim tarafta iş yok).
+#[cfg(windows)]
 fn flash_taskbar(window: &Window) {
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
     #[repr(C)]
@@ -67,6 +68,10 @@ fn flash_taskbar(window: &Window) {
         }
     }
 }
+
+/// Linux/macOS: görev çubuğu bildirimi yok (sekmedeki işaret yeterli).
+#[cfg(not(windows))]
+fn flash_taskbar(_window: &Window) {}
 
 /// Grup ve sekmelere atanabilen renkler.
 /// Grup/sekme renkleri: canlı ve net (parıltı efekti yok, düz renk).
@@ -93,7 +98,7 @@ fn auto_color(dir: &Path) -> u32 {
 }
 
 fn home_dir() -> PathBuf {
-    std::env::var_os("USERPROFILE").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("C:\\"))
+    Settings::home_dir().unwrap_or_else(|| PathBuf::from(if cfg!(windows) { "C:\\" } else { "/" }))
 }
 
 fn is_home(dir: &Path) -> bool {
@@ -683,7 +688,7 @@ impl Workspace {
     }
 
     /// Pencere kapanırken: açık bütün terminallerin çıktısını hemen kaydeder.
-    fn save_all_history(&mut self, cx: &mut Context<Self>) {
+    pub fn save_all_history(&mut self, cx: &mut Context<Self>) {
         let mut jobs = Vec::new();
         for group in &mut self.groups {
             for tab in &mut group.tabs {

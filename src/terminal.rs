@@ -163,7 +163,8 @@ fn regex_escape(text: &str) -> String {
 
 /// PowerShell 7 (pwsh) kuruluysa onu, yoksa Windows PowerShell'i kullanır.
 /// `command` verilirse kabuk açılınca o komutu çalıştırır ve açık kalır.
-pub fn default_shell(command: Option<&str>, settings: &Settings) -> (String, Vec<String>) {
+#[cfg(windows)]
+pub fn default_shell(command: Option<&str>, settings: &Settings) -> (String, Vec<String>, Vec<(String, String)>) {
     let program = settings.shell_program.clone().unwrap_or_else(|| {
         let pwsh = std::env::var_os("PATH").and_then(|paths| {
             std::env::split_paths(&paths).map(|p| p.join("pwsh.exe")).find(|p| p.is_file())
@@ -179,7 +180,20 @@ pub fn default_shell(command: Option<&str>, settings: &Settings) -> (String, Vec
         None if shell::is_powershell(&program) => shell::powershell_args(command),
         None => Vec::new(),
     };
-    (program, args)
+    (program, args, Vec::new())
+}
+
+/// Linux/macOS: ayardaki kabuk ya da `$SHELL`; bash/zsh/fish'e klasör ve komut bildirimi eklenir.
+#[cfg(not(windows))]
+pub fn default_shell(command: Option<&str>, settings: &Settings) -> (String, Vec<String>, Vec<(String, String)>) {
+    let program = settings.shell_program.clone().unwrap_or_else(shell::unix::default_program);
+    match &settings.shell_args {
+        Some(args) => (program, args.clone(), Vec::new()),
+        None => {
+            let (args, env) = shell::unix::integration(&program, Settings::config_dir().as_deref(), command);
+            (program, args, env)
+        }
+    }
 }
 
 /// Sekmede gösterilecek kısa başlık. ConPTY ilk başta kabuğun tam yolunu
@@ -224,15 +238,21 @@ impl Backend {
         let mut env = HashMap::new();
         env.insert("TERM".into(), "xterm-256color".into());
         env.insert("COLORTERM".into(), "truecolor".into());
+        // macOS'ta Finder/Dock'tan açılınca LANG boş gelir; UTF-8 olmadan Türkçe karakterler bozulur.
+        if !cfg!(windows) && std::env::var_os("LANG").is_none_or(|l| l.is_empty()) {
+            env.insert("LANG".into(), "en_US.UTF-8".into());
+        }
         env.insert("TERM_PROGRAM".into(), "Reyminal".into());
         env.insert("TERM_PROGRAM_VERSION".into(), env!("CARGO_PKG_VERSION").into());
 
-        let (program, args) = default_shell(command, settings);
+        let (program, args, extra_env) = default_shell(command, settings);
+        env.extend(extra_env);
         let options = tty::Options {
             shell: Some(tty::Shell::new(program, args)),
             working_directory: working_dir,
             env,
             // Önceki çıktı basıldıysa kabuk ekranı temizlemeden onun altından başlasın.
+            #[cfg(windows)]
             inherit_cursor: restore.is_some(),
             ..Default::default()
         };
@@ -265,6 +285,7 @@ impl TerminalView {
                         ShellEvent::Command { exit, ms, command } => {
                             cx.emit(TerminalEvent::CommandFinished { exit, ms, command });
                         }
+                        ShellEvent::Started => {}
                     })
                     .is_ok();
                 if !alive {
@@ -500,7 +521,11 @@ impl TerminalView {
         } else {
             let item = cx.read_from_clipboard();
             match item.as_ref().and_then(|c| c.text()).filter(|t| !t.is_empty()) {
-                Some(text) => text,
+                // Linux dosya yöneticileri dosyaları `file:///…` satırları olarak kopyalar.
+                Some(text) => match crate::clipimage::uri_list_paths(&text) {
+                    Some(paths) => paths.iter().map(|f| crate::clipimage::shell_path(f)).collect::<Vec<_>>().join(" "),
+                    None => text,
+                },
                 None => {
                     let image = item
                         .as_ref()
@@ -853,7 +878,7 @@ impl TerminalView {
         }
         self.comp.dismissed = None;
         let Some(cwd) = self.cwd.clone() else { return };
-        let home = std::env::var_os("USERPROFILE").map(PathBuf::from);
+        let home = Settings::home_dir();
         let cache = &mut self.comp.cache;
         let next = crate::complete::complete(&line, &cwd, home.as_deref(), &mut |dir| {
             if let Some((d, entries)) = cache.as_ref()
@@ -957,12 +982,8 @@ impl TerminalView {
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .on_click(cx.listener(move |this, _, _, cx| this.accept_completion(index, cx)))
                 .child(
-                    div()
-                        .flex_none()
-                        .font_family("Segoe Fluent Icons")
-                        .text_size(px(13.))
-                        .text_color(if e.is_dir { t.ui_accent } else { t.ui_muted })
-                        .child(char::from_u32(if e.is_dir { 0xE8B7 } else { 0xE8A5 }).unwrap_or(' ').to_string()),
+                    crate::icons::element(if e.is_dir { 0xE8B7 } else { 0xE8A5 }, 13.)
+                        .text_color(if e.is_dir { t.ui_accent } else { t.ui_muted }),
                 )
                 .child(
                     div()
@@ -991,7 +1012,7 @@ impl TerminalView {
                 .border_color(t.ui_border)
                 .shadow_lg()
                 .text_size(px(12.5))
-                .font_family("Segoe UI")
+                .font_family(crate::icons::UI_FONT)
                 .cursor(CursorStyle::Arrow)
                 .children(rows)
                 .child(
@@ -1026,6 +1047,18 @@ impl TerminalView {
         if (key == "enter" && !m.shift && !m.alt) || (key == "c" && ctrl_only) {
             self.comp.at_prompt = false;
             self.comp.current = None;
+        }
+
+        // macOS: Cmd+C / Cmd+V (Ctrl+C kesme sinyali olarak kalır).
+        let cmd_only = m.platform && !m.control && !m.alt && !m.shift;
+        if cfg!(target_os = "macos") && cmd_only && (key == "c" || key == "v") {
+            if key == "c" {
+                self.copy(cx);
+            } else {
+                self.paste(cx);
+            }
+            cx.stop_propagation();
+            return;
         }
 
         let handled = match key.as_str() {

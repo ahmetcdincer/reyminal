@@ -118,7 +118,25 @@ fn ui_langid() -> u16 {
 
 #[cfg(not(windows))]
 fn ui_langid() -> u16 {
-    let v = std::env::var("LANG").unwrap_or_default();
+    // LC_ALL > LC_MESSAGES > LANG; macOS'ta Dock'tan açılan uygulamada bunlar boş olur,
+    // o zaman sistem tercihi (AppleLanguages) bir kez okunur.
+    let v = ["LC_ALL", "LC_MESSAGES", "LANG"]
+        .iter()
+        .filter_map(|k| std::env::var(k).ok())
+        .find(|v| !v.is_empty() && v != "C" && v != "POSIX")
+        .unwrap_or_default();
+    #[cfg(target_os = "macos")]
+    let v = if !v.is_empty() {
+        v
+    } else {
+        std::process::Command::new("defaults")
+            .args(["read", "-g", "AppleLanguages"])
+            .output()
+            .ok()
+            .map(|o| String::from_utf8_lossy(&o.stdout).trim_start_matches(|c: char| c == '(' || c == '"' || c.is_whitespace()).to_string())
+            .unwrap_or_default()
+    };
+    let v = v.to_ascii_lowercase();
     if v.starts_with("tr") {
         0x1f
     } else if v.starts_with("de") {

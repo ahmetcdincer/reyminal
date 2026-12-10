@@ -5,14 +5,14 @@
 <h1 align="center">Reyminal</h1>
 
 <p align="center">
-  A fast, lightweight terminal for Windows — written in Rust, idles at 0% CPU.
+  A fast, lightweight terminal for Windows, macOS and Linux — written in Rust, idles at 0% CPU.
   <br>
   <b>English</b> · <a href="README.tr.md">Türkçe</a>
 </p>
 
 <p align="center">
   <a href="https://github.com/ahmetcdincer/reyminal/releases/latest"><img src="https://img.shields.io/github/v/release/ahmetcdincer/reyminal?label=download&color=d9a35e" alt="Download"></a>
-  <img src="https://img.shields.io/badge/platform-Windows%2010%2F11-2b2d31" alt="Windows">
+  <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-2b2d31" alt="Windows | macOS | Linux">
   <img src="https://img.shields.io/badge/license-MIT-2b2d31" alt="MIT">
 </p>
 
@@ -75,9 +75,21 @@ happens — shell output, a key press, a file change reported by the OS.
 
 ## Install
 
-Download `reyminal-vX.Y.Z-windows-x64.exe` (or the `.zip`) from
-[**Releases**](https://github.com/ahmetcdincer/reyminal/releases/latest) and run it. No installer,
-no admin rights. A new release is built automatically from every push to `main`.
+Download from [**Releases**](https://github.com/ahmetcdincer/reyminal/releases/latest). A new
+release is built automatically from every push to `main`.
+
+- **Windows 10/11** — `reyminal-vX.Y.Z-windows-x64.exe` (or the `.zip`). Just run it: no installer,
+  no admin rights.
+- **macOS 11+** (Apple Silicon and Intel) — `reyminal-vX.Y.Z-macos-universal.zip`. Unzip and move
+  `Reyminal.app` to *Applications*. The app is not notarized by Apple, so the first time
+  **right-click → Open → Open** (or run `xattr -dr com.apple.quarantine /Applications/Reyminal.app`).
+- **Linux x64** (X11 and Wayland) — `reyminal-vX.Y.Z-linux-x64.tar.gz`. Extract and run
+  `./install.sh` to put it in `~/.local/bin` and your app menu (`./install.sh --uninstall` removes it).
+  Needs a Vulkan-capable GPU driver.
+
+Shell integration (current folder, command duration, notifications, completion) works with
+PowerShell on Windows and bash, zsh and fish on macOS/Linux — your own rc files are still loaded.
+On macOS, shortcuts use `Cmd` instead of `Ctrl`.
 
 ```
 reyminal [folder] [-e command...]
@@ -111,7 +123,8 @@ In the terminal: `Ctrl+C` copies when there is a selection (otherwise sends ^C),
 
 ## Configuration
 
-Everything in the settings screen is stored in `%APPDATA%\reyminal\config.toml` — a commented file
+Everything in the settings screen is stored in `config.toml` — `%APPDATA%\reyminal` on Windows,
+`~/Library/Application Support/reyminal` on macOS, `~/.config/reyminal` on Linux — a commented file
 created on first run. Edits are applied the moment you save; errors show up as a banner instead of
 crashing. Other files in the same folder: `workspace.toml` (groups and tabs), `snippets.toml`
 (saved commands), `launch\*.toml` (saved group configurations).
@@ -135,7 +148,15 @@ toggle_ai = ""           # no shortcut
 
 ## Build from source
 
-Requires Rust (stable, MSVC toolchain) and the Windows SDK (comes with Visual Studio Build Tools).
+Requires Rust (stable). On Windows: the MSVC toolchain and the Windows SDK (Visual Studio Build
+Tools). On macOS: Xcode command line tools. On Linux (Debian/Ubuntu):
+
+```
+sudo apt install pkg-config clang libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev \
+  libx11-xcb-dev libxcb1-dev libfontconfig1-dev libfreetype6-dev libvulkan-dev libzstd-dev
+```
+
+On Linux/macOS, `rust-toolchain.toml` pins the Windows toolchain — build with `cargo +stable build --release`.
 
 ```
 git clone https://github.com/ahmetcdincer/reyminal
@@ -143,7 +164,7 @@ cd reyminal
 cargo build --release
 ```
 
-The binary is `target\release\reyminal.exe`.
+The binary is `target/release/reyminal` (`reyminal.exe` on Windows).
 
 Reyminal is built on [GPUI](https://www.gpui.rs/) (the UI framework of Zed) and
 [`alacritty_terminal`](https://github.com/alacritty/alacritty). GPUI is vendored with a small

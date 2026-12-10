@@ -10,9 +10,7 @@ use std::path::PathBuf;
 use super::{Action, AiState, Axis, Content, Group, Node, Pane, PaletteMode, ICONS, PALETTE, Tab, Target, Workspace, hex};
 use crate::{i18n::t as tr, settings::Settings, theme::Theme};
 
-const UI_FONT: &str = "Segoe UI";
-const ICON_FONT: &str = "Segoe Fluent Icons";
-const MONO: &str = "Cascadia Mono";
+use crate::icons::{BRANCH, MONO, UI_FONT};
 pub(super) const SIDEBAR_OPEN_W: f32 = 236.;
 const SIDEBAR_RAIL_W: f32 = 56.;
 const PANEL_W: f32 = 300.;
@@ -22,19 +20,17 @@ pub(super) fn alpha(mut c: Hsla, a: f32) -> Hsla {
     c
 }
 
-fn glyph(code: u32) -> String {
-    char::from_u32(code).map(String::from).unwrap_or_default()
-}
-
-/// Git dalı simgesi (Fluent'te karşılığı yok; Segoe UI Symbol'den gelir).
-const BRANCH: u32 = 0x2387;
-
+/// Simge (Segoe Fluent kod noktasıyla; macOS/Linux'ta Codicons karşılığı, bkz. `icons.rs`).
 pub(super) fn icon(code: u32, size: f32) -> gpui::Div {
-    let (font, size) = if code == BRANCH { ("Segoe UI Symbol", size * 1.25) } else { (ICON_FONT, size) };
-    div().flex_none().font_family(font).text_size(px(size)).child(glyph(code))
+    crate::icons::element(code, size)
 }
 
 const TITLEBAR_H: f32 = 34.;
+
+thread_local! {
+    /// Linux: başlık çubuğunda sol tuşa basıldı, fare kıpırdarsa pencere taşınacak.
+    static TITLE_DRAG: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
 
 /// Panel açma/kapama düğmesi (kenar çubuğu ve AI paneli için ortak görünüm).
 fn pane_button(id: &'static str, code: u32, t: &Theme) -> gpui::Stateful<gpui::Div> {
@@ -243,6 +239,18 @@ impl Workspace {
     // --- Başlık çubuğu ------------------------------------------------------------
 
     fn titlebar(&self, t: &Theme, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // Windows: düğmeler ve sürükleme işletim sisteminin isabet testiyle (WindowControlArea) çalışır.
+        // macOS: sistemin trafik ışıkları çizilir, kendi düğmelerimiz gizlenir.
+        // Linux: pencere yöneticisi çerçeve çiziyorsa (sunucu taraflı) düğmeler gizlenir; çizmiyorsa
+        // (GNOME Wayland gibi) düğmeler ve sürükleme açık tıklama olaylarıyla yapılır.
+        let linux = cfg!(target_os = "linux");
+        let own_controls = if cfg!(windows) {
+            true
+        } else if cfg!(target_os = "macos") {
+            false
+        } else {
+            matches!(window.window_decorations(), gpui::Decorations::Client { .. })
+        };
         let control = |id: &'static str, code: u32, area: WindowControlArea, hover: Hsla| {
             div()
                 .id(id)
@@ -257,6 +265,26 @@ impl Workspace {
                 .child(icon(code, 10.))
         };
         let max_code = if window.is_maximized() { 0xE923 } else { 0xE922 };
+        // Linux sürükleme: basılıp fare kıpırdayınca taşıma başlar (çift tıklama büyütür).
+        let drag_area = |id: &'static str| {
+            div().id(id).h_full().window_control_area(WindowControlArea::Drag).when(linux, |d| {
+                d.on_mouse_down(MouseButton::Left, |ev, window, _| {
+                    if ev.click_count >= 2 {
+                        TITLE_DRAG.set(false);
+                        window.zoom_window();
+                    } else {
+                        TITLE_DRAG.set(true);
+                    }
+                })
+                .on_mouse_up(MouseButton::Left, |_, _, _| TITLE_DRAG.set(false))
+                .on_mouse_move(|ev, window, _| {
+                    if TITLE_DRAG.get() && ev.pressed_button == Some(MouseButton::Left) {
+                        TITLE_DRAG.set(false);
+                        window.start_window_move();
+                    }
+                })
+            })
+        };
 
         // Arama kutusu sürükleme alanının içinde olursa tıklama pencereyi sürükler;
         // bu yüzden iki sürükleme alanının arasında, kardeş öğe olarak duruyor.
@@ -289,19 +317,17 @@ impl Workspace {
             .items_center()
             .bg(t.ui_titlebar)
             .child(
-                div()
-                    .id("drag-left")
+                drag_area("drag-left")
                     .flex_1()
                     .min_w_0()
-                    .h_full()
                     .flex()
                     .items_center()
-                    .pl(px(12.))
-                    .window_control_area(WindowControlArea::Drag)
+                    // macOS: soldaki trafik ışıklarına yer bırak.
+                    .pl(px(if cfg!(target_os = "macos") { 78. } else { 12. }))
                     .child(logo(18.)),
             )
             .child(search)
-            .child(div().id("drag-right").flex_1().h_full().window_control_area(WindowControlArea::Drag))
+            .child(drag_area("drag-right").flex_1())
             .child(
                 div()
                     .id("settings-button")
@@ -319,15 +345,29 @@ impl Workspace {
                     .on_click(cx.listener(|this, _, window, cx| this.perform(Action::OpenSettings, window, cx)))
                     .child(icon(0xE713, 13.)),
             )
-            .child(
-                div()
-                    .h_full()
-                    .flex()
-                    .flex_none()
-                    .child(control("min", 0xE921, WindowControlArea::Min, t.ui_hover))
-                    .child(control("max", max_code, WindowControlArea::Max, t.ui_hover))
-                    .child(control("close", 0xE8BB, WindowControlArea::Close, t.ui_danger)),
-            )
+            .when(!own_controls, |d| d.child(div().w(px(6.)).flex_none()))
+            .when(own_controls, |d| {
+                d.child(
+                    div()
+                        .h_full()
+                        .flex()
+                        .flex_none()
+                        .child(
+                            control("min", 0xE921, WindowControlArea::Min, t.ui_hover)
+                                .when(linux, |b| b.on_click(|_, window, _| window.minimize_window())),
+                        )
+                        .child(
+                            control("max", max_code, WindowControlArea::Max, t.ui_hover)
+                                .when(linux, |b| b.on_click(|_, window, _| window.zoom_window())),
+                        )
+                        .child(control("close", 0xE8BB, WindowControlArea::Close, t.ui_danger).when(linux, |b| {
+                            b.on_click(cx.listener(|this, _, window, cx| {
+                                this.save_all_history(cx);
+                                window.remove_window();
+                            }))
+                        })),
+                )
+            })
     }
 
     // --- Sol çubuk: gruplar -------------------------------------------------------

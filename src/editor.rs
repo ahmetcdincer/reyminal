@@ -1318,7 +1318,7 @@ impl Render for FileView {
             .border_color(t.ui_border)
             .text_size(px(12.))
             .text_color(t.ui_muted)
-            .child(div().flex_none().font_family("Segoe Fluent Icons").text_size(px(11.)).text_color(t.ui_accent).child("\u{E8A5}"))
+            .child(crate::icons::element(0xE8A5, 11.).text_color(t.ui_accent))
             .child(div().flex_1().min_w_0().truncate().child(self.path.to_string_lossy().into_owned()))
             .when(self.read_only, |d| d.child(div().flex_none().text_color(gpui::rgb(0xf59e0b)).child(crate::i18n::t("salt okunur", "read-only", "schreibgeschützt"))))
             .when(self.dirty, |d| d.child(div().flex_none().text_color(t.ui_accent).child(crate::i18n::t("kaydedilmedi · Ctrl+S", "unsaved · Ctrl+S", "nicht gespeichert · Strg+S"))))
@@ -1391,7 +1391,7 @@ impl Render for FileView {
             .cursor(CursorStyle::IBeam)
             .font_family(settings.font_family.clone())
             .on_key_down(cx.listener(Self::on_key_down))
-            .child(header.font_family("Segoe UI"))
+            .child(header.font_family(crate::icons::UI_FONT))
             .children(self.find.as_ref().map(|find| {
                 let count = match (find.current, find.matches.len()) {
                     (_, 0) if find.input.read(cx).text().is_empty() => String::new(),
@@ -1409,9 +1409,9 @@ impl Render for FileView {
                     .bg(t.ui_titlebar)
                     .border_b_1()
                     .border_color(t.ui_border)
-                    .font_family("Segoe UI")
+                    .font_family(crate::icons::UI_FONT)
                     .text_size(px(12.5))
-                    .child(div().flex_none().font_family("Segoe Fluent Icons").text_size(px(11.)).text_color(t.ui_accent).child("\u{E721}"))
+                    .child(crate::icons::element(0xE721, 11.).text_color(t.ui_accent))
                     .child(
                         div()
                             .flex_1()

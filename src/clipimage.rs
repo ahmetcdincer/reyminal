@@ -10,88 +10,147 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-const CF_DIB: u32 = 8;
-const CF_HDROP: u32 = 15;
+#[cfg(windows)]
+pub use win::{copied_files, dib_as_png};
 
-#[link(name = "user32")]
-unsafe extern "system" {
-    fn OpenClipboard(hwnd: isize) -> i32;
-    fn CloseClipboard() -> i32;
-    fn GetClipboardData(format: u32) -> isize;
-    fn IsClipboardFormatAvailable(format: u32) -> i32;
-}
+/// Windows panosu (CF_HDROP dosya listesi, CF_DIB bit eşlem).
+#[cfg(windows)]
+mod win {
+    use super::png_from_dib;
 
-#[link(name = "kernel32")]
-unsafe extern "system" {
-    fn GlobalLock(h: isize) -> *const u8;
-    fn GlobalUnlock(h: isize) -> i32;
-    fn GlobalSize(h: isize) -> usize;
-}
+    const CF_DIB: u32 = 8;
+    const CF_HDROP: u32 = 15;
 
-#[link(name = "shell32")]
-unsafe extern "system" {
-    fn DragQueryFileW(hdrop: isize, index: u32, buf: *mut u16, len: u32) -> u32;
-}
-
-/// Pano açıkken `f`'i çalıştırır.
-fn with_clipboard<T>(f: impl FnOnce() -> Option<T>) -> Option<T> {
-    unsafe {
-        if OpenClipboard(0) == 0 {
-            return None;
-        }
-        let out = f();
-        CloseClipboard();
-        out
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn OpenClipboard(hwnd: isize) -> i32;
+        fn CloseClipboard() -> i32;
+        fn GetClipboardData(format: u32) -> isize;
+        fn IsClipboardFormatAvailable(format: u32) -> i32;
     }
-}
 
-/// Gezginden kopyalanan dosyaların yolları.
-pub fn copied_files() -> Option<Vec<String>> {
-    if unsafe { IsClipboardFormatAvailable(CF_HDROP) } == 0 {
-        return None;
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GlobalLock(h: isize) -> *const u8;
+        fn GlobalUnlock(h: isize) -> i32;
+        fn GlobalSize(h: isize) -> usize;
     }
-    with_clipboard(|| unsafe {
-        let h = GetClipboardData(CF_HDROP);
-        if h == 0 {
-            return None;
-        }
-        let count = DragQueryFileW(h, u32::MAX, std::ptr::null_mut(), 0);
-        let mut paths = Vec::new();
-        for i in 0..count {
-            let len = DragQueryFileW(h, i, std::ptr::null_mut(), 0);
-            let mut buf = vec![0u16; len as usize + 1];
-            let got = DragQueryFileW(h, i, buf.as_mut_ptr(), buf.len() as u32);
-            if got > 0 {
-                paths.push(String::from_utf16_lossy(&buf[..got as usize]));
+
+    #[link(name = "shell32")]
+    unsafe extern "system" {
+        fn DragQueryFileW(hdrop: isize, index: u32, buf: *mut u16, len: u32) -> u32;
+    }
+
+    /// Pano açıkken `f`'i çalıştırır.
+    fn with_clipboard<T>(f: impl FnOnce() -> Option<T>) -> Option<T> {
+        unsafe {
+            if OpenClipboard(0) == 0 {
+                return None;
             }
+            let out = f();
+            CloseClipboard();
+            out
         }
-        (!paths.is_empty()).then_some(paths)
-    })
+    }
+
+    /// Gezginden kopyalanan dosyaların yolları.
+    pub fn copied_files() -> Option<Vec<String>> {
+        if unsafe { IsClipboardFormatAvailable(CF_HDROP) } == 0 {
+            return None;
+        }
+        with_clipboard(|| unsafe {
+            let h = GetClipboardData(CF_HDROP);
+            if h == 0 {
+                return None;
+            }
+            let count = DragQueryFileW(h, u32::MAX, std::ptr::null_mut(), 0);
+            let mut paths = Vec::new();
+            for i in 0..count {
+                let len = DragQueryFileW(h, i, std::ptr::null_mut(), 0);
+                let mut buf = vec![0u16; len as usize + 1];
+                let got = DragQueryFileW(h, i, buf.as_mut_ptr(), buf.len() as u32);
+                if got > 0 {
+                    paths.push(String::from_utf16_lossy(&buf[..got as usize]));
+                }
+            }
+            (!paths.is_empty()).then_some(paths)
+        })
+    }
+
+    /// Panodaki bit eşlem (DIB) görseli PNG'ye çevirir (ekran alıntısı araçları çoğu zaman
+    /// yalnızca bunu koyar).
+    pub fn dib_as_png() -> Option<Vec<u8>> {
+        if unsafe { IsClipboardFormatAvailable(CF_DIB) } == 0 {
+            return None;
+        }
+        let dib = with_clipboard(|| unsafe {
+            let h = GetClipboardData(CF_DIB);
+            if h == 0 {
+                return None;
+            }
+            let ptr = GlobalLock(h);
+            if ptr.is_null() {
+                return None;
+            }
+            let bytes = std::slice::from_raw_parts(ptr, GlobalSize(h)).to_vec();
+            GlobalUnlock(h);
+            Some(bytes)
+        })?;
+        png_from_dib(&dib)
+    }
 }
 
-/// Panodaki bit eşlem (DIB) görseli PNG'ye çevirir (ekran alıntısı araçları çoğu zaman
-/// yalnızca bunu koyar).
+/// Linux/macOS: dosya listesi ve bit eşlem panodan GPUI üzerinden (metin ya da görsel
+/// olarak) gelir; ayrıca okunacak bir şey yok.
+#[cfg(not(windows))]
+pub fn copied_files() -> Option<Vec<String>> {
+    None
+}
+
+#[cfg(not(windows))]
 pub fn dib_as_png() -> Option<Vec<u8>> {
-    if unsafe { IsClipboardFormatAvailable(CF_DIB) } == 0 {
+    None
+}
+
+/// Dosya yöneticilerinin kopyaladığı `file:///…` satırlarını yollara çevirir
+/// (Linux'ta Nautilus/Dolphin, panoya metin olarak böyle koyar).
+pub fn uri_list_paths(text: &str) -> Option<Vec<String>> {
+    let lines: Vec<&str> = text.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')).collect();
+    if lines.is_empty() || !lines.iter().all(|l| l.starts_with("file://")) {
         return None;
     }
-    let dib = with_clipboard(|| unsafe {
-        let h = GetClipboardData(CF_DIB);
-        if h == 0 {
-            return None;
+    Some(
+        lines
+            .iter()
+            .map(|l| {
+                let rest = &l["file://".len()..];
+                percent_decode(&rest[rest.find('/').unwrap_or(0)..])
+            })
+            .collect(),
+    )
+}
+
+fn percent_decode(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'%'
+            && i + 2 < b.len()
+            && let Ok(v) = u8::from_str_radix(&s[i + 1..i + 3], 16)
+        {
+            out.push(v);
+            i += 3;
+            continue;
         }
-        let ptr = GlobalLock(h);
-        if ptr.is_null() {
-            return None;
-        }
-        let bytes = std::slice::from_raw_parts(ptr, GlobalSize(h)).to_vec();
-        GlobalUnlock(h);
-        Some(bytes)
-    })?;
-    png_from_dib(&dib)
+        out.push(b[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
 }
 
 /// DIB'in başına BMP dosya başlığı ekleyip PNG olarak yeniden kodlar.
+#[cfg_attr(not(windows), allow(dead_code))]
 fn png_from_dib(dib: &[u8]) -> Option<Vec<u8>> {
     if dib.len() < 40 {
         return None;
@@ -142,14 +201,31 @@ pub fn save(bytes: &[u8], ext: &str) -> Option<PathBuf> {
 
 /// Yolu terminale yapıştırılacak biçimde döndürür (boşluk varsa tırnak içinde).
 pub fn shell_path(path: &str) -> String {
-    if path.contains(' ') { format!("\"{path}\"") } else { path.to_string() }
+    let plain = !path.contains([' ', '\'', '"', '(', ')', '&', ';', '$', '`']);
+    if plain {
+        path.to_string()
+    } else if cfg!(windows) {
+        format!("\"{path}\"")
+    } else {
+        format!("'{}'", path.replace('\'', "'\\''"))
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::png_from_dib;
 
+    #[test]
+    fn uri_lists() {
+        assert_eq!(
+            super::uri_list_paths("file:///home/me/My%20File.png\nfile:///tmp/a").unwrap(),
+            vec!["/home/me/My File.png".to_string(), "/tmp/a".to_string()]
+        );
+        assert!(super::uri_list_paths("hello").is_none());
+    }
+
     /// Gerçek panoyla deneme: `cargo test -- --ignored clipboard_live`
+    #[cfg(windows)]
     #[test]
     #[ignore]
     fn clipboard_live() {

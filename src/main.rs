@@ -10,6 +10,7 @@ mod editor;
 mod git;
 mod history;
 mod i18n;
+mod icons;
 mod input;
 mod keys;
 mod settings;
@@ -45,6 +46,54 @@ fn install_crash_log() {
     }));
 }
 
+#[cfg(target_os = "macos")]
+gpui::actions!(reyminal, [Quit, Hide, HideOthers, ShowAll, Minimize]);
+
+/// macOS uygulama menüsü: Cmd+Q (çıkmadan önce terminal çıktıları kaydedilir), Cmd+H, Cmd+M.
+#[cfg(target_os = "macos")]
+fn mac_menu(cx: &mut App) {
+    use gpui::{KeyBinding, Menu, MenuItem};
+    cx.on_action(|_: &Quit, cx| {
+        for handle in cx.windows() {
+            if let Some(ws) = handle.downcast::<Workspace>() {
+                let _ = ws.update(cx, |ws, _, cx| ws.save_all_history(cx));
+            }
+        }
+        cx.quit();
+    });
+    cx.on_action(|_: &Hide, cx| cx.hide());
+    cx.on_action(|_: &HideOthers, cx| cx.hide_other_apps());
+    cx.on_action(|_: &ShowAll, cx| cx.unhide_other_apps());
+    cx.on_action(|_: &Minimize, cx| {
+        if let Some(handle) = cx.active_window() {
+            let _ = handle.update(cx, |_, window, _| window.minimize_window());
+        }
+    });
+    cx.bind_keys([
+        KeyBinding::new("cmd-q", Quit, None),
+        KeyBinding::new("cmd-h", Hide, None),
+        KeyBinding::new("alt-cmd-h", HideOthers, None),
+        KeyBinding::new("cmd-m", Minimize, None),
+    ]);
+    let t = i18n::t;
+    cx.set_menus(vec![
+        Menu {
+            name: "Reyminal".into(),
+            items: vec![
+                MenuItem::action(t("Reyminal'i Gizle", "Hide Reyminal", "Reyminal ausblenden"), Hide),
+                MenuItem::action(t("Diğerlerini Gizle", "Hide Others", "Andere ausblenden"), HideOthers),
+                MenuItem::action(t("Tümünü Göster", "Show All", "Alle einblenden"), ShowAll),
+                MenuItem::separator(),
+                MenuItem::action(t("Reyminal'den Çık", "Quit Reyminal", "Reyminal beenden"), Quit),
+            ],
+        },
+        Menu {
+            name: t("Pencere", "Window", "Fenster").into(),
+            items: vec![MenuItem::action(t("Küçült", "Minimize", "Minimieren"), Minimize)],
+        },
+    ]);
+}
+
 fn main() {
     install_crash_log();
     // Kullanım: reyminal [klasör] [-e komut...]
@@ -74,7 +123,15 @@ fn main() {
             std::borrow::Cow::Borrowed(include_bytes!("../assets/fonts/Hack-Italic.ttf").as_slice()),
             std::borrow::Cow::Borrowed(include_bytes!("../assets/fonts/Hack-BoldItalic.ttf").as_slice()),
         ]);
+        // macOS / Linux: arayüz simgeleri (VS Code Codicons, CC-BY-4.0); Windows Segoe Fluent Icons kullanır.
+        #[cfg(not(windows))]
+        let _ = cx
+            .text_system()
+            .add_fonts(vec![std::borrow::Cow::Borrowed(include_bytes!("../assets/fonts/codicon.ttf").as_slice())]);
         cx.set_global(Settings::load());
+        // Menü metinleri dile göre: ayarlar (dil) yüklendikten sonra.
+        #[cfg(target_os = "macos")]
+        mac_menu(cx);
         Settings::watch(cx);
 
         let bounds = Bounds::centered(None, size(px(1200.), px(760.)), cx);
@@ -83,7 +140,8 @@ fn main() {
             titlebar: Some(TitlebarOptions {
                 title: Some("Reyminal".into()),
                 appears_transparent: true,
-                traffic_light_position: None,
+                // macOS: kırmızı/sarı/yeşil düğmeler 34 px'lik başlık çubuğunda ortalı.
+                traffic_light_position: if cfg!(target_os = "macos") { Some(gpui::point(px(12.), px(11.))) } else { None },
             }),
             window_min_size: Some(size(px(560.), px(320.))),
             app_id: Some("Reyminal".into()),

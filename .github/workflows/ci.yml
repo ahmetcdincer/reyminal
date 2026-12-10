@@ -1,4 +1,4 @@
-# PR'larda ve main dışındaki dallarda: clippy + testler.
+# PR'larda ve main dışındaki dallarda: Windows, Linux ve macOS'ta clippy + testler.
 # (main'e push'ta aynı kontrolleri release iş akışı yapar.)
 name: CI
 
@@ -17,11 +17,30 @@ env:
 
 jobs:
   check:
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-22.04, macos-14]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-      # rust-toolchain.toml'daki araç zinciri (stable + clippy) otomatik kurulur.
-      - run: rustup show
+      # Windows: rust-toolchain.toml'daki araç zinciri; diğerleri: stable.
+      - name: Araç zinciri (Linux/macOS)
+        if: runner.os != 'Windows'
+        run: |
+          echo "RUSTUP_TOOLCHAIN=stable" >> "$GITHUB_ENV"
+          rustup toolchain install stable --profile minimal -c clippy
+      - name: Araç zinciri (Windows)
+        if: runner.os == 'Windows'
+        run: rustup show
+      - name: Linux bağımlılıkları
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            pkg-config clang libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev \
+            libx11-xcb-dev libxcb1-dev libfontconfig1-dev libfreetype6-dev libvulkan-dev \
+            libssl-dev libzstd-dev
       - uses: Swatinem/rust-cache@v2
       - name: Clippy
         run: cargo clippy --all-targets -- -D warnings

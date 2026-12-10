@@ -173,9 +173,32 @@ fn local_offset_secs() -> i64 {
     -(bias as i64) * 60
 }
 
+/// Linux/macOS: libc `localtime_r` (glibc ve macOS'ta `tm_gmtoff` alanı aynı yerde).
 #[cfg(not(windows))]
 fn local_offset_secs() -> i64 {
-    0
+    #[repr(C)]
+    struct Tm {
+        sec: i32,
+        min: i32,
+        hour: i32,
+        mday: i32,
+        mon: i32,
+        year: i32,
+        wday: i32,
+        yday: i32,
+        isdst: i32,
+        gmtoff: std::ffi::c_long,
+        zone: *const std::ffi::c_char,
+    }
+    unsafe extern "C" {
+        fn time(t: *mut i64) -> i64;
+        fn localtime_r(t: *const i64, out: *mut Tm) -> *mut Tm;
+    }
+    unsafe {
+        let now = time(std::ptr::null_mut());
+        let mut tm: Tm = std::mem::zeroed();
+        if localtime_r(&now, &mut tm).is_null() { 0 } else { tm.gmtoff as i64 }
+    }
 }
 
 #[cfg(test)]
