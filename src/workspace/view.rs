@@ -8,7 +8,7 @@ use gpui::{
 use std::path::PathBuf;
 
 use super::{Action, AiState, Axis, Content, Group, Node, Pane, PaletteMode, ICONS, PALETTE, Tab, Target, Workspace, hex};
-use crate::{settings::Settings, theme::Theme};
+use crate::{i18n::t as tr, settings::Settings, theme::Theme};
 
 const UI_FONT: &str = "Segoe UI";
 const ICON_FONT: &str = "Segoe Fluent Icons";
@@ -109,7 +109,9 @@ pub struct PaletteItem {
 /// Türkçe büyük/küçük harf farkını gözetmeyen, harf sırası eşleştirmesi ("ywn" → "Yeni sekme" değil,
 /// "ysek" → "Yeni sekme").
 fn fuzzy(haystack: &str, needle: &str) -> bool {
-    let lower = |s: &str| s.replace('I', "ı").replace('İ', "i").to_lowercase();
+    // Türkçe arayüzde I → ı; diğer dillerde I → i (İngilizce/Almanca etiketler).
+    let turkish = crate::i18n::lang() == crate::i18n::Lang::Tr;
+    let lower = |s: &str| if turkish { s.replace('I', "ı").replace('İ', "i").to_lowercase() } else { s.replace('İ', "i").to_lowercase() };
     let hay = lower(haystack);
     let mut chars = hay.chars();
     lower(needle).chars().filter(|c| !c.is_whitespace()).all(|n| chars.any(|h| h == n))
@@ -136,28 +138,28 @@ impl Workspace {
             let h = |c: crate::keymap::Command| km.hint(c);
             use crate::keymap::Command as C;
             let commands: Vec<(&str, String, u32, Action)> = vec![
-                ("Dosya aç (bu klasörde ara)", h(C::OpenFile), 0xE8E5, Action::OpenFilePalette),
-                ("Dosya aç (gezgin)…", String::new(), 0xE838, Action::OpenFileDialog),
-                ("Yeni sekme", h(C::NewTab), 0xE710, Action::NewTab),
-                ("Sağa böl", h(C::SplitRight), 0xE7FB, Action::Split(Axis::Row)),
-                ("Aşağı böl", h(C::SplitDown), 0xE7FB, Action::Split(Axis::Column)),
-                ("Bölmeyi kapat", h(C::ClosePane), 0xE8BB, self.active_tab().map_or(Action::NewTab, |tab| {
+                (tr("Dosya aç (bu klasörde ara)", "Open file (search this folder)", "Datei öffnen (in diesem Ordner suchen)"), h(C::OpenFile), 0xE8E5, Action::OpenFilePalette),
+                (tr("Dosya aç (gezgin)…", "Open file (browse)…", "Datei öffnen (durchsuchen)…"), String::new(), 0xE838, Action::OpenFileDialog),
+                (tr("Yeni sekme", "New tab", "Neuer Tab"), h(C::NewTab), 0xE710, Action::NewTab),
+                (tr("Sağa böl", "Split right", "Rechts teilen"), h(C::SplitRight), 0xE7FB, Action::Split(Axis::Row)),
+                (tr("Aşağı böl", "Split down", "Unten teilen"), h(C::SplitDown), 0xE7FB, Action::Split(Axis::Column)),
+                (tr("Bölmeyi kapat", "Close pane", "Bereich schließen"), h(C::ClosePane), 0xE8BB, self.active_tab().map_or(Action::NewTab, |tab| {
                     Action::ClosePane(self.active, self.groups[self.active].active_tab, tab.focused)
                 })),
-                ("Terminalde ara", h(C::Find), 0xE721, Action::FindInTerminal),
-                ("Bölmeyi tam ekran yap / geri al", h(C::ToggleZoom), 0xE740, Action::ToggleZoom),
-                ("Sonraki bölme", h(C::NextPane), 0xE76C, Action::CyclePane(1)),
-                ("Kapatılan sekmeyi geri aç", h(C::ReopenClosed), 0xE7A7, Action::ReopenClosed),
-                ("Yeni grup", h(C::NewGroup), 0xE8F4, Action::NewGroup),
-                ("Kenar çubuğunu aç/kapat", h(C::ToggleSidebar), 0xE700, Action::ToggleSidebar),
-                ("AI panelini aç/kapat", h(C::ToggleAi), 0xE945, Action::TogglePanel),
-                ("Ayarlar", h(C::Settings), 0xE713, Action::OpenSettings),
-                ("Ayar dosyasını aç (config.toml)", String::new(), 0xE70F, Action::OpenConfigFile),
-                ("Arayüzü büyüt", h(C::ZoomIn), 0xE8A3, Action::ZoomIn),
-                ("Arayüzü küçült", h(C::ZoomOut), 0xE71F, Action::ZoomOut),
-                ("Arayüz boyutunu sıfırla", h(C::ZoomReset), 0xE72C, Action::ZoomReset),
-                ("Bu grubu yapılandırma olarak kaydet", String::new(), 0xE74E, Action::SaveConfig(self.active)),
-                ("Klavye kısayolları", String::new(), 0xE765, Action::OpenKeys),
+                (tr("Terminalde ara", "Find in terminal", "Im Terminal suchen"), h(C::Find), 0xE721, Action::FindInTerminal),
+                (tr("Bölmeyi tam ekran yap / geri al", "Toggle maximized pane", "Bereich maximieren / wiederherstellen"), h(C::ToggleZoom), 0xE740, Action::ToggleZoom),
+                (tr("Sonraki bölme", "Next pane", "Nächster Bereich"), h(C::NextPane), 0xE76C, Action::CyclePane(1)),
+                (tr("Kapatılan sekmeyi geri aç", "Reopen closed tab", "Geschlossenen Tab wieder öffnen"), h(C::ReopenClosed), 0xE7A7, Action::ReopenClosed),
+                (tr("Yeni grup", "New group", "Neue Gruppe"), h(C::NewGroup), 0xE8F4, Action::NewGroup),
+                (tr("Kenar çubuğunu aç/kapat", "Toggle sidebar", "Seitenleiste ein-/ausblenden"), h(C::ToggleSidebar), 0xE700, Action::ToggleSidebar),
+                (tr("AI panelini aç/kapat", "Toggle AI panel", "KI-Panel ein-/ausblenden"), h(C::ToggleAi), 0xE945, Action::TogglePanel),
+                (tr("Ayarlar", "Settings", "Einstellungen"), h(C::Settings), 0xE713, Action::OpenSettings),
+                (tr("Ayar dosyasını aç (config.toml)", "Open settings file (config.toml)", "Einstellungsdatei öffnen (config.toml)"), String::new(), 0xE70F, Action::OpenConfigFile),
+                (tr("Arayüzü büyüt", "Zoom in UI", "Oberfläche vergrößern"), h(C::ZoomIn), 0xE8A3, Action::ZoomIn),
+                (tr("Arayüzü küçült", "Zoom out UI", "Oberfläche verkleinern"), h(C::ZoomOut), 0xE71F, Action::ZoomOut),
+                (tr("Arayüz boyutunu sıfırla", "Reset UI zoom", "Oberflächengröße zurücksetzen"), h(C::ZoomReset), 0xE72C, Action::ZoomReset),
+                (tr("Bu grubu yapılandırma olarak kaydet", "Save this group as configuration", "Diese Gruppe als Konfiguration speichern"), String::new(), 0xE74E, Action::SaveConfig(self.active)),
+                (tr("Klavye kısayolları", "Keyboard shortcuts", "Tastenkürzel"), String::new(), 0xE765, Action::OpenKeys),
             ];
             for (label, hint, icon, action) in commands {
                 items.push(PaletteItem { label: label.into(), hint: hint.into(), icon, action });
@@ -171,15 +173,15 @@ impl Workspace {
                 });
             }
             items.push(PaletteItem {
-                label: "Kayıtlı komutları düzenle".into(),
+                label: tr("Kayıtlı komutları düzenle", "Edit saved commands", "Gespeicherte Befehle bearbeiten").into(),
                 hint: "snippets.toml".into(),
                 icon: 0xE70F,
                 action: Action::EditSnippets,
             });
             for (name, path) in &palette.launch_configs {
                 items.push(PaletteItem {
-                    label: format!("Yapılandırmayı aç: {name}").into(),
-                    hint: "kayıtlı grup".into(),
+                    label: format!("{}: {name}", tr("Yapılandırmayı aç", "Open configuration", "Konfiguration öffnen")).into(),
+                    hint: tr("kayıtlı grup", "saved group", "gespeicherte Gruppe").into(),
                     icon: 0xE8E5,
                     action: Action::Launch(path.clone()),
                 });
@@ -193,7 +195,7 @@ impl Workspace {
         if palette.mode == PaletteMode::Files || !query.is_empty() {
             match &palette.files {
                 None if palette.mode == PaletteMode::Files => items.push(PaletteItem {
-                    label: "Dosyalar taranıyor…".into(),
+                    label: tr("Dosyalar taranıyor…", "Scanning files…", "Dateien werden durchsucht…").into(),
                     hint: palette.root.to_string_lossy().into_owned().into(),
                     icon: 0xE721,
                     action: Action::OpenFilePalette,
@@ -277,7 +279,7 @@ impl Workspace {
             .hover(|s| s.border_color(alpha(t.ui_accent, 0.5)).text_color(t.ui_text))
             .on_click(cx.listener(|this, _, window, cx| this.open_palette(super::PaletteMode::All, window, cx)))
             .child(icon(0xE721, 11.))
-            .child(div().flex_1().child("Sekme, grup ya da komut ara…"))
+            .child(div().flex_1().child(tr("Sekme, grup ya da komut ara…", "Search tabs, groups or commands…", "Tabs, Gruppen oder Befehle suchen…")))
             .child(div().text_size(px(11.)).child(cx.global::<Settings>().keymap.hint(crate::keymap::Command::Palette)));
 
         div()
@@ -359,7 +361,7 @@ impl Workspace {
                 .pl(px(14.))
                 .pr(px(8.))
                 .h(px(42.))
-                .child(div().flex_1().text_size(px(11.)).font_weight(gpui::FontWeight::SEMIBOLD).text_color(t.ui_muted).child("GRUPLAR"))
+                .child(div().flex_1().text_size(px(11.)).font_weight(gpui::FontWeight::SEMIBOLD).text_color(t.ui_muted).child(tr("GRUPLAR", "GROUPS", "GRUPPEN")))
                 .child(add_button)
                 .child(collapse)
         } else {
@@ -435,7 +437,8 @@ impl Workspace {
         let renaming = self.rename.as_ref().is_some_and(|r| r.target == Target::Group(g));
 
         let n = group.tabs.len();
-        let subtitle = format!("{n} sekme{}", if awake { String::new() } else { " · uykuda".into() });
+        let count = format!("{n} {}", crate::i18n::pick("sekme", if n == 1 { "tab" } else { "tabs" }, if n == 1 { "Tab" } else { "Tabs" }));
+        let subtitle = if awake { count } else { format!("{count} · {}", tr("uykuda", "asleep", "ruht")) };
 
         let badge = div()
             .relative()
@@ -643,7 +646,7 @@ impl Workspace {
                         .hover(|s| s.bg(alpha(t.ui_accent, 0.18)))
                         .on_click(cx.listener(|this, _, window, cx| this.perform(Action::ToggleZoom, window, cx)))
                         .child(icon(0xE73F, 10.))
-                        .child("Tam ekran bölme"),
+                        .child(tr("Tam ekran bölme", "Maximized pane", "Maximierter Bereich")),
                 )
             })
     }
@@ -845,10 +848,10 @@ impl Workspace {
         };
 
         let session = card(t)
-            .child(card_title(t, 0xE756, "Oturum"))
+            .child(card_title(t, 0xE756, tr("Oturum", "Session", "Sitzung")))
             .child(row(
                 0xE8B7,
-                "Klasör",
+                tr("Klasör", "Folder", "Ordner"),
                 div()
                     .truncate()
                     .text_color(t.ui_text)
@@ -857,22 +860,22 @@ impl Workspace {
             ))
             .child(row(
                 BRANCH,
-                "Dal",
+                tr("Dal", "Branch", "Branch"),
                 match tab.and_then(|x| x.branch()) {
                     Some(b) => pill(b, t.ui_success),
-                    None => div().text_color(t.ui_muted).child("git deposu değil").into_any_element(),
+                    None => div().text_color(t.ui_muted).child(tr("git deposu değil", "not a git repository", "kein Git-Repository")).into_any_element(),
                 },
             ))
             .child(row(
                 0xE8A9,
-                "Sekmeler",
+                tr("Sekmeler", "Tabs", "Tabs"),
                 pill(format!("{}", group.map_or(0, |g| g.tabs.len())).into(), t.ui_accent),
             ))
             .children(tab.and_then(|x| x.focused_pane().last.clone()).map(|last| {
                 let ok = last.exit == 0;
                 let secs = last.ms as f32 / 1000.;
-                let time = if secs < 1. { format!("{} ms", last.ms) } else if secs < 60. { format!("{secs:.1} sn") } else { format!("{:.0} dk {:.0} sn", (secs / 60.).floor(), secs % 60.) };
-                let status = if ok { format!("✓ {time}") } else { format!("✗ çıkış {} · {time}", last.exit) };
+                let time = if secs < 1. { format!("{} ms", last.ms) } else if secs < 60. { format!("{secs:.1} {}", tr("sn", "s", "s")) } else { format!("{:.0} {} {:.0} {}", (secs / 60.).floor(), tr("dk", "min", "min"), secs % 60., tr("sn", "s", "s")) };
+                let status = if ok { format!("✓ {time}") } else { format!("✗ {} {} · {time}", tr("çıkış", "exit", "Exit"), last.exit) };
                 div()
                     .flex()
                     .flex_col()
@@ -887,7 +890,7 @@ impl Workspace {
                             .gap(px(10.))
                             .text_size(px(12.5))
                             .child(icon(0xE756, 12.).text_color(t.ui_muted))
-                            .child(div().flex_none().text_color(t.ui_muted).child("Son komut"))
+                            .child(div().flex_none().text_color(t.ui_muted).child(tr("Son komut", "Last command", "Letzter Befehl")))
                             .child(div().flex_1().min_w_0().flex().justify_end().child(pill(status.into(), if ok { t.ui_success } else { t.ui_error }))),
                     )
                     .child(
@@ -981,17 +984,17 @@ impl Workspace {
                         .on_click(cx.listener(move |this, _, window, cx| this.perform(Action::Summarize(g, ti), window, cx)))
                 })
                 .child("✦")
-                .child(if loading { "Claude düşünüyor…" } else { label })
+                .child(if loading { tr("Claude düşünüyor…", "Claude is thinking…", "Claude denkt nach…") } else { label })
         };
 
-        let mut summary = card(t).child(card_title(t, 0xE8A5, "Özet"));
+        let mut summary = card(t).child(card_title(t, 0xE8A5, tr("Özet", "Summary", "Zusammenfassung")));
         let mut steps_card = None;
         let mut ai_actions: Vec<(SharedString, SharedString)> = Vec::new();
         match ai_state {
             Some(AiState::Done { insight, done }) => {
                 summary = summary
                     .child(div().text_size(px(12.5)).line_height(px(18.)).child(insight.summary.clone()))
-                    .child(ai_button("Yeniden özetle"));
+                    .child(ai_button(tr("Yeniden özetle", "Summarize again", "Erneut zusammenfassen")));
                 if !insight.next_steps.is_empty() {
                     let rows: Vec<AnyElement> = insight
                         .next_steps
@@ -1034,7 +1037,7 @@ impl Workspace {
                                 .into_any_element()
                         })
                         .collect();
-                    steps_card = Some(card(t).child(card_title(t, 0xE762, "Sonraki adımlar")).children(rows));
+                    steps_card = Some(card(t).child(card_title(t, 0xE762, tr("Sonraki adımlar", "Next steps", "Nächste Schritte"))).children(rows));
                 }
                 ai_actions = insight
                     .actions
@@ -1047,16 +1050,24 @@ impl Workspace {
             Some(AiState::Failed(e)) => {
                 summary = summary
                     .child(div().text_size(px(12.5)).text_color(t.ui_error).child(e.clone()))
-                    .child(ai_button("Tekrar dene"));
+                    .child(ai_button(tr("Tekrar dene", "Try again", "Erneut versuchen")));
             }
             _ => {
                 summary = summary
                     .child(div().text_size(px(12.5)).text_color(t.ui_muted).line_height(px(18.)).child(if can_run {
-                        "Bu sekmenin son çıktısını Claude'a gönderir; özet, sonraki adımlar ve komut önerileri getirir. Yalnızca bastığında çalışır."
+                        tr(
+                            "Bu sekmenin son çıktısını Claude'a gönderir; özet, sonraki adımlar ve komut önerileri getirir. Yalnızca bastığında çalışır.",
+                            "Sends this tab's recent output to Claude and returns a summary, next steps and command suggestions. Runs only when you click.",
+                            "Sendet die letzte Ausgabe dieses Tabs an Claude und liefert eine Zusammenfassung, nächste Schritte und Befehlsvorschläge. Läuft nur, wenn du klickst.",
+                        )
                     } else {
-                        "Bu sekmede çalışan bir terminal yok. Özet, terminal çıktısından çıkarılır."
+                        tr(
+                            "Bu sekmede çalışan bir terminal yok. Özet, terminal çıktısından çıkarılır.",
+                            "No terminal is running in this tab. The summary is built from terminal output.",
+                            "In diesem Tab läuft kein Terminal. Die Zusammenfassung wird aus der Terminalausgabe erstellt.",
+                        )
                     }))
-                    .when(can_run, |d| d.child(ai_button("Özetle")));
+                    .when(can_run, |d| d.child(ai_button(tr("Özetle", "Summarize", "Zusammenfassen"))));
             }
         }
 
@@ -1071,15 +1082,15 @@ impl Workspace {
             actions.push((label.into(), code, SharedString::from(hint.to_string()), action, false));
         };
         if has_git {
-            fixed("Git durumunu göster", 0xE9D9, "git status", Action::RunCommand("git status".into()));
-            fixed("Son değişiklikleri çek", 0xE896, "git pull", Action::RunCommand("git pull".into()));
-            fixed("Son commit'ler", 0xE81C, "git log", Action::RunCommand("git log --oneline -10".into()));
+            fixed(tr("Git durumunu göster", "Show git status", "Git-Status anzeigen"), 0xE9D9, "git status", Action::RunCommand("git status".into()));
+            fixed(tr("Son değişiklikleri çek", "Pull latest changes", "Neueste Änderungen abrufen"), 0xE896, "git pull", Action::RunCommand("git pull".into()));
+            fixed(tr("Son commit'ler", "Recent commits", "Letzte Commits"), 0xE81C, "git log", Action::RunCommand("git log --oneline -10".into()));
         }
-        fixed("Bu klasörde yeni sekme", 0xE710, &new_tab_hint, Action::NewTab);
-        fixed("Klasör yolunu kopyala", 0xE8C8, "", Action::CopyDir(g, ti));
-        fixed("Ayarlar", 0xE713, "", Action::OpenSettings);
+        fixed(tr("Bu klasörde yeni sekme", "New tab in this folder", "Neuer Tab in diesem Ordner"), 0xE710, &new_tab_hint, Action::NewTab);
+        fixed(tr("Klasör yolunu kopyala", "Copy folder path", "Ordnerpfad kopieren"), 0xE8C8, "", Action::CopyDir(g, ti));
+        fixed(tr("Ayarlar", "Settings", "Einstellungen"), 0xE713, "", Action::OpenSettings);
 
-        let quick = card(t).child(card_title(t, 0xE945, "Hızlı işlemler")).children(actions.into_iter().enumerate().map(
+        let quick = card(t).child(card_title(t, 0xE945, tr("Hızlı işlemler", "Quick actions", "Schnellaktionen"))).children(actions.into_iter().enumerate().map(
             |(i, (label, code, hint, action, suggested))| {
                 let tint = if suggested { t.ui_accent } else { t.ui_muted };
                 div()
@@ -1137,7 +1148,7 @@ impl Workspace {
                     .items_center()
                     .gap(px(8.))
                     .child(div().text_color(t.ui_accent).text_size(px(13.)).child("✦"))
-                    .child(div().text_size(px(13.5)).font_weight(gpui::FontWeight::SEMIBOLD).child("AI Asistan"))
+                    .child(div().text_size(px(13.5)).font_weight(gpui::FontWeight::SEMIBOLD).child(tr("AI Asistan", "AI Assistant", "KI-Assistent")))
                     .child(div().flex_1())
                     .child(
                         pane_button("panel-close", 0xE8A0, t)
@@ -1151,7 +1162,7 @@ impl Workspace {
                     .pb(px(10.))
                     .text_size(px(12.))
                     .text_color(t.ui_muted)
-                    .child(format!("Bağlam: {context}")),
+                    .child(format!("{}: {context}", tr("Bağlam", "Context", "Kontext"))),
             )
             .child(
                 div()
@@ -1189,63 +1200,63 @@ impl Workspace {
                 let group = self.groups.get(g)?;
                 let (at, tab) = (group.active_tab, group.active()?);
                 let mut e = vec![
-                    Item("Yeniden adlandır", 0xE8AC, Action::Rename(target)),
-                    Item("Yeni sekme", 0xE710, Action::NewTab),
-                    Item("Yukarı taşı", 0xE74A, Action::MoveGroup(g, -1)),
-                    Item("Aşağı taşı", 0xE74B, Action::MoveGroup(g, 1)),
+                    Item(tr("Yeniden adlandır", "Rename", "Umbenennen"), 0xE8AC, Action::Rename(target)),
+                    Item(tr("Yeni sekme", "New tab", "Neuer Tab"), 0xE710, Action::NewTab),
+                    Item(tr("Yukarı taşı", "Move up", "Nach oben"), 0xE74A, Action::MoveGroup(g, -1)),
+                    Item(tr("Aşağı taşı", "Move down", "Nach unten"), 0xE74B, Action::MoveGroup(g, 1)),
                     Sep,
-                    Item("Çalışma klasörünü kopyala", 0xE8C8, Action::CopyDir(g, at)),
+                    Item(tr("Çalışma klasörünü kopyala", "Copy working folder", "Arbeitsordner kopieren"), 0xE8C8, Action::CopyDir(g, at)),
                 ];
                 if tab.branch().is_some() {
-                    e.push(Item("Dal adını kopyala", BRANCH, Action::CopyBranch(g, at)));
+                    e.push(Item(tr("Dal adını kopyala", "Copy branch name", "Branch-Namen kopieren"), BRANCH, Action::CopyBranch(g, at)));
                 }
                 e.extend([
-                    Item("Yapılandırma olarak kaydet", 0xE74E, Action::SaveConfig(g)),
+                    Item(tr("Yapılandırma olarak kaydet", "Save as configuration", "Als Konfiguration speichern"), 0xE74E, Action::SaveConfig(g)),
                     Sep,
-                    Item("Grubu kapat", 0xE8BB, Action::CloseGroup(g)),
-                    Item("Diğer grupları kapat", 0xE8BB, Action::CloseOtherGroups(g)),
+                    Item(tr("Grubu kapat", "Close group", "Gruppe schließen"), 0xE8BB, Action::CloseGroup(g)),
+                    Item(tr("Diğer grupları kapat", "Close other groups", "Andere Gruppen schließen"), 0xE8BB, Action::CloseOtherGroups(g)),
                 ]);
                 (group.color, group.icon, e)
             }
             Target::Tab(g, i) => {
                 let tab = self.groups.get(g)?.tabs.get(i)?;
                 let mut e = vec![
-                    Item("Sekmeyi yeniden adlandır", 0xE8AC, Action::Rename(target)),
-                    Item(if tab.pinned { "Sabitlemeyi kaldır" } else { "Sekmeyi sabitle" }, if tab.pinned { 0xE77A } else { 0xE718 }, Action::TogglePin(g, i)),
-                    Item("Sola taşı", 0xE76B, Action::MoveTab(g, i, -1)),
-                    Item("Sağa taşı", 0xE76C, Action::MoveTab(g, i, 1)),
-                    Item("Bu sekmeyle yeni grup", 0xE8F4, Action::TabToNewGroup(g, i)),
+                    Item(tr("Sekmeyi yeniden adlandır", "Rename tab", "Tab umbenennen"), 0xE8AC, Action::Rename(target)),
+                    Item(if tab.pinned { tr("Sabitlemeyi kaldır", "Unpin tab", "Tab lösen") } else { tr("Sekmeyi sabitle", "Pin tab", "Tab anheften") }, if tab.pinned { 0xE77A } else { 0xE718 }, Action::TogglePin(g, i)),
+                    Item(tr("Sola taşı", "Move left", "Nach links"), 0xE76B, Action::MoveTab(g, i, -1)),
+                    Item(tr("Sağa taşı", "Move right", "Nach rechts"), 0xE76C, Action::MoveTab(g, i, 1)),
+                    Item(tr("Bu sekmeyle yeni grup", "New group with this tab", "Neue Gruppe mit diesem Tab"), 0xE8F4, Action::TabToNewGroup(g, i)),
                 ];
                 let is_active = g == self.active && self.groups[g].active_tab == i;
                 let multi = tab.panes().len() > 1;
                 if is_active {
                     e.extend([
                         Sep,
-                        Item("Sağa böl", 0xE7FB, Action::Split(Axis::Row)),
-                        Item("Aşağı böl", 0xE7FB, Action::Split(Axis::Column)),
+                        Item(tr("Sağa böl", "Split right", "Rechts teilen"), 0xE7FB, Action::Split(Axis::Row)),
+                        Item(tr("Aşağı böl", "Split down", "Unten teilen"), 0xE7FB, Action::Split(Axis::Column)),
                     ]);
                 }
                 if multi {
-                    e.push(Item("Bölmeyi yeniden adlandır", 0xE8AC, Action::Rename(Target::Pane(g, i, tab.focused))));
-                    e.push(Item("Bölme başlığını kopyala", 0xE8C8, Action::CopyPaneTitle(g, i)));
+                    e.push(Item(tr("Bölmeyi yeniden adlandır", "Rename pane", "Bereich umbenennen"), 0xE8AC, Action::Rename(Target::Pane(g, i, tab.focused))));
+                    e.push(Item(tr("Bölme başlığını kopyala", "Copy pane title", "Bereichstitel kopieren"), 0xE8C8, Action::CopyPaneTitle(g, i)));
                 }
-                e.extend([Sep, Item("Çalışma klasörünü kopyala", 0xE8C8, Action::CopyDir(g, i))]);
+                e.extend([Sep, Item(tr("Çalışma klasörünü kopyala", "Copy working folder", "Arbeitsordner kopieren"), 0xE8C8, Action::CopyDir(g, i))]);
                 if tab.branch().is_some() {
-                    e.push(Item("Dal adını kopyala", BRANCH, Action::CopyBranch(g, i)));
+                    e.push(Item(tr("Dal adını kopyala", "Copy branch name", "Branch-Namen kopieren"), BRANCH, Action::CopyBranch(g, i)));
                 }
                 e.extend([
-                    Item("Başlığı kopyala", 0xE8C8, Action::CopyTitle(g, i)),
-                    Item("Oturum çıktısını kopyala", 0xE72D, Action::CopyOutput(g, i)),
-                    Item("Grubu yapılandırma olarak kaydet", 0xE74E, Action::SaveConfig(g)),
+                    Item(tr("Başlığı kopyala", "Copy title", "Titel kopieren"), 0xE8C8, Action::CopyTitle(g, i)),
+                    Item(tr("Oturum çıktısını kopyala", "Copy session output", "Sitzungsausgabe kopieren"), 0xE72D, Action::CopyOutput(g, i)),
+                    Item(tr("Grubu yapılandırma olarak kaydet", "Save group as configuration", "Gruppe als Konfiguration speichern"), 0xE74E, Action::SaveConfig(g)),
                     Sep,
-                    Item("Sekmeyi kapat", 0xE8BB, Action::CloseTab(g, i)),
-                    Item("Diğer sekmeleri kapat", 0xE8BB, Action::CloseOtherTabs(g, i)),
+                    Item(tr("Sekmeyi kapat", "Close tab", "Tab schließen"), 0xE8BB, Action::CloseTab(g, i)),
+                    Item(tr("Diğer sekmeleri kapat", "Close other tabs", "Andere Tabs schließen"), 0xE8BB, Action::CloseOtherTabs(g, i)),
                 ]);
                 if multi {
-                    e.push(Item("Bölmeyi kapat", 0xE8BB, Action::ClosePane(g, i, tab.focused)));
+                    e.push(Item(tr("Bölmeyi kapat", "Close pane", "Bereich schließen"), 0xE8BB, Action::ClosePane(g, i, tab.focused)));
                 }
                 if !self.closed.is_empty() {
-                    e.push(Item("Kapatılan sekmeyi geri aç", 0xE7A7, Action::ReopenClosed));
+                    e.push(Item(tr("Kapatılan sekmeyi geri aç", "Reopen closed tab", "Geschlossenen Tab wieder öffnen"), 0xE7A7, Action::ReopenClosed));
                 }
                 (tab.color, tab.icon, e)
             }
@@ -1281,7 +1292,7 @@ impl Workspace {
             .gap(px(4.))
             .px(px(8.))
             .h(px(30.))
-            .child(div().w(px(40.)).text_size(px(11.5)).text_color(t.ui_muted).child("Renk"))
+            .child(div().w(px(40.)).text_size(px(11.5)).text_color(t.ui_muted).child(tr("Renk", "Color", "Farbe")))
             .child(swatch(("color", 99), None))
             .children(PALETTE.iter().enumerate().map(|(i, c)| swatch(("color", i), Some(*c))));
 
@@ -1443,7 +1454,7 @@ impl Workspace {
                     .child(div().text_size(px(11.)).text_color(t.ui_muted).child("Esc")),
             )
             .children(rows)
-            .when(empty, |d| d.child(div().p(px(12.)).text_size(px(12.5)).text_color(t.ui_muted).child("Sonuç yok")));
+            .when(empty, |d| d.child(div().p(px(12.)).text_size(px(12.5)).text_color(t.ui_muted).child(tr("Sonuç yok", "No results", "Keine Ergebnisse"))));
 
         Some(deferred(anchored().position(point(x, px(48.))).child(body)).with_priority(2).into_any_element())
     }
@@ -1541,7 +1552,7 @@ impl Workspace {
         let content: AnyElement = match &pane.content {
             Content::Terminal(Some(term)) => term.clone().into_any_element(),
             Content::File(_, Some(file)) => file.clone().into_any_element(),
-            _ => div().size_full().flex().items_center().justify_center().text_color(t.ui_muted).child("uykuda").into_any_element(),
+            _ => div().size_full().flex().items_center().justify_center().text_color(t.ui_muted).child(tr("uykuda", "asleep", "ruht")).into_any_element(),
         };
         let settings = cx.global::<Settings>();
         let (dim_setting, follow) = (settings.dim_inactive, settings.focus_follows_mouse);
@@ -1576,7 +1587,7 @@ impl Workspace {
             .gap(px(14.))
             .bg(t.ui_bg)
             .child(logo(56.))
-            .child(div().text_size(px(18.)).font_weight(gpui::FontWeight::SEMIBOLD).child("Terminal açık değil"))
+            .child(div().text_size(px(18.)).font_weight(gpui::FontWeight::SEMIBOLD).child(tr("Terminal açık değil", "No terminal open", "Kein Terminal geöffnet")))
             .children(self.spawn_error.clone().map(|e| div().text_size(px(12.5)).text_color(t.ui_error).child(e)))
             .child(
                 div()
@@ -1595,7 +1606,7 @@ impl Workspace {
                     .cursor_pointer()
                     .hover(|s| s.bg(alpha(t.ui_accent, 0.2)))
                     .on_click(cx.listener(|this, _, window, cx| this.perform(Action::NewTab, window, cx)))
-                    .child(div().text_size(px(13.)).font_weight(gpui::FontWeight::SEMIBOLD).child("Yeni terminal"))
+                    .child(div().text_size(px(13.)).font_weight(gpui::FontWeight::SEMIBOLD).child(tr("Yeni terminal", "New terminal", "Neues Terminal")))
                     .child(div().text_size(px(11.)).text_color(alpha(t.ui_accent, 0.7)).child(cx.global::<Settings>().keymap.hint(crate::keymap::Command::NewTab))),
             )
             .into_any_element()
