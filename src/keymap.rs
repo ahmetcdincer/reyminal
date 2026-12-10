@@ -43,48 +43,73 @@ pub enum Command {
 pub struct Info {
     pub command: Command,
     pub id: &'static str,
-    pub label: &'static str,
-    pub category: &'static str,
+    /// Türkçe, İngilizce, Almanca.
+    pub labels: [&'static str; 3],
+    pub categories: [&'static str; 3],
     pub defaults: &'static [&'static str],
 }
 
-const fn info(command: Command, id: &'static str, label: &'static str, category: &'static str, defaults: &'static [&'static str]) -> Info {
-    Info { command, id, label, category, defaults }
+impl Info {
+    /// Seçili dildeki komut adı.
+    pub fn label(&self) -> &'static str {
+        let [tr, en, de] = self.labels;
+        crate::i18n::t(tr, en, de)
+    }
+
+    /// Seçili dildeki bölüm adı.
+    pub fn category(&self) -> &'static str {
+        let [tr, en, de] = self.categories;
+        crate::i18n::t(tr, en, de)
+    }
 }
 
-/// Bütün komutlar, ayarlarda görünen sırayla.
+const GENERAL: [&str; 3] = ["Genel", "General", "Allgemein"];
+const TABS: [&str; 3] = ["Sekmeler ve gruplar", "Tabs and groups", "Tabs und Gruppen"];
+const PANES: [&str; 3] = ["Bölmeler", "Panes", "Bereiche"];
+const VIEW: [&str; 3] = ["Görünüm", "View", "Ansicht"];
+
+const fn info(
+    command: Command,
+    id: &'static str,
+    labels: [&'static str; 3],
+    categories: [&'static str; 3],
+    defaults: &'static [&'static str],
+) -> Info {
+    Info { command, id, labels, categories, defaults }
+}
+
 pub const COMMANDS: &[Info] = &[
-    info(Command::Palette, "palette", "Komut paletini aç", "Genel", &["ctrl+shift+p"]),
-    info(Command::OpenFile, "open_file", "Dosya aç (bu klasörde ara)", "Genel", &["ctrl+shift+o"]),
-    info(Command::Find, "find", "Terminalde ara", "Genel", &["ctrl+shift+f"]),
-    info(Command::Settings, "settings", "Ayarları aç", "Genel", &["ctrl+,"]),
-    info(Command::NewTab, "new_tab", "Yeni sekme", "Sekmeler ve gruplar", &["ctrl+shift+t"]),
-    info(Command::NewGroup, "new_group", "Yeni grup", "Sekmeler ve gruplar", &["ctrl+shift+n"]),
-    info(Command::ClosePane, "close", "Bölmeyi / sekmeyi kapat", "Sekmeler ve gruplar", &["ctrl+shift+w"]),
-    info(Command::ReopenClosed, "reopen_closed", "Kapatılan sekmeyi geri aç", "Sekmeler ve gruplar", &[]),
-    info(Command::NextTab, "next_tab", "Sonraki sekme", "Sekmeler ve gruplar", &["ctrl+tab"]),
-    info(Command::PrevTab, "prev_tab", "Önceki sekme", "Sekmeler ve gruplar", &["ctrl+shift+tab"]),
-    info(Command::NextGroup, "next_group", "Sonraki grup", "Sekmeler ve gruplar", &["ctrl+shift+down"]),
-    info(Command::PrevGroup, "prev_group", "Önceki grup", "Sekmeler ve gruplar", &["ctrl+shift+up"]),
-    info(Command::Tab(1), "tab_1", "1. sekmeye geç", "Sekmeler ve gruplar", &["ctrl+1"]),
-    info(Command::Tab(2), "tab_2", "2. sekmeye geç", "Sekmeler ve gruplar", &["ctrl+2"]),
-    info(Command::Tab(3), "tab_3", "3. sekmeye geç", "Sekmeler ve gruplar", &["ctrl+3"]),
-    info(Command::Tab(4), "tab_4", "4. sekmeye geç", "Sekmeler ve gruplar", &["ctrl+4"]),
-    info(Command::Tab(5), "tab_5", "5. sekmeye geç", "Sekmeler ve gruplar", &["ctrl+5"]),
-    info(Command::Tab(6), "tab_6", "6. sekmeye geç", "Sekmeler ve gruplar", &["ctrl+6"]),
-    info(Command::Tab(7), "tab_7", "7. sekmeye geç", "Sekmeler ve gruplar", &["ctrl+7"]),
-    info(Command::Tab(8), "tab_8", "8. sekmeye geç", "Sekmeler ve gruplar", &["ctrl+8"]),
-    info(Command::LastTab, "last_tab", "Son sekmeye geç", "Sekmeler ve gruplar", &["ctrl+9"]),
-    info(Command::SplitRight, "split_right", "Sağa böl", "Bölmeler", &["ctrl+shift+d"]),
-    info(Command::SplitDown, "split_down", "Aşağı böl", "Bölmeler", &["ctrl+shift+e"]),
-    info(Command::ToggleZoom, "toggle_zoom", "Bölmeyi tam ekran yap / geri al", "Bölmeler", &["ctrl+shift+enter"]),
-    info(Command::NextPane, "next_pane", "Sonraki bölme", "Bölmeler", &["ctrl+alt+right", "ctrl+alt+down"]),
-    info(Command::PrevPane, "prev_pane", "Önceki bölme", "Bölmeler", &["ctrl+alt+left", "ctrl+alt+up"]),
-    info(Command::ToggleSidebar, "toggle_sidebar", "Kenar çubuğunu aç/kapat", "Görünüm", &["ctrl+shift+b"]),
-    info(Command::ToggleAi, "toggle_ai", "AI panelini aç/kapat", "Görünüm", &["ctrl+shift+a"]),
-    info(Command::ZoomIn, "zoom_in", "Arayüzü büyüt", "Görünüm", &["ctrl+="]),
-    info(Command::ZoomOut, "zoom_out", "Arayüzü küçült", "Görünüm", &["ctrl+-"]),
-    info(Command::ZoomReset, "zoom_reset", "Arayüz boyutunu sıfırla", "Görünüm", &["ctrl+0"]),
+    info(Command::Palette, "palette", ["Komut paletini aç", "Open command palette", "Befehlspalette öffnen"], GENERAL, &["ctrl+shift+p"]),
+    info(Command::OpenFile, "open_file", ["Dosya aç (bu klasörde ara)", "Open file (search this folder)", "Datei öffnen (in diesem Ordner suchen)"], GENERAL, &["ctrl+shift+o"]),
+    info(Command::Find, "find", ["Terminalde ara", "Find in terminal", "Im Terminal suchen"], GENERAL, &["ctrl+shift+f"]),
+    info(Command::Settings, "settings", ["Ayarları aç", "Open settings", "Einstellungen öffnen"], GENERAL, &["ctrl+,"]),
+    info(Command::NewTab, "new_tab", ["Yeni sekme", "New tab", "Neuer Tab"], TABS, &["ctrl+shift+t"]),
+    info(Command::NewGroup, "new_group", ["Yeni grup", "New group", "Neue Gruppe"], TABS, &["ctrl+shift+n"]),
+    info(Command::ClosePane, "close", ["Bölmeyi / sekmeyi kapat", "Close pane / tab", "Bereich / Tab schließen"], TABS, &["ctrl+shift+w"]),
+    info(Command::ReopenClosed, "reopen_closed", ["Kapatılan sekmeyi geri aç", "Reopen closed tab", "Geschlossenen Tab wiederherstellen"], TABS, &[]),
+    info(Command::NextTab, "next_tab", ["Sonraki sekme", "Next tab", "Nächster Tab"], TABS, &["ctrl+tab"]),
+    info(Command::PrevTab, "prev_tab", ["Önceki sekme", "Previous tab", "Vorheriger Tab"], TABS, &["ctrl+shift+tab"]),
+    info(Command::NextGroup, "next_group", ["Sonraki grup", "Next group", "Nächste Gruppe"], TABS, &["ctrl+shift+down"]),
+    info(Command::PrevGroup, "prev_group", ["Önceki grup", "Previous group", "Vorherige Gruppe"], TABS, &["ctrl+shift+up"]),
+    info(Command::Tab(1), "tab_1", ["1. sekmeye geç", "Go to tab 1", "Zu Tab 1"], TABS, &["ctrl+1"]),
+    info(Command::Tab(2), "tab_2", ["2. sekmeye geç", "Go to tab 2", "Zu Tab 2"], TABS, &["ctrl+2"]),
+    info(Command::Tab(3), "tab_3", ["3. sekmeye geç", "Go to tab 3", "Zu Tab 3"], TABS, &["ctrl+3"]),
+    info(Command::Tab(4), "tab_4", ["4. sekmeye geç", "Go to tab 4", "Zu Tab 4"], TABS, &["ctrl+4"]),
+    info(Command::Tab(5), "tab_5", ["5. sekmeye geç", "Go to tab 5", "Zu Tab 5"], TABS, &["ctrl+5"]),
+    info(Command::Tab(6), "tab_6", ["6. sekmeye geç", "Go to tab 6", "Zu Tab 6"], TABS, &["ctrl+6"]),
+    info(Command::Tab(7), "tab_7", ["7. sekmeye geç", "Go to tab 7", "Zu Tab 7"], TABS, &["ctrl+7"]),
+    info(Command::Tab(8), "tab_8", ["8. sekmeye geç", "Go to tab 8", "Zu Tab 8"], TABS, &["ctrl+8"]),
+    info(Command::LastTab, "last_tab", ["Son sekmeye geç", "Go to last tab", "Zum letzten Tab"], TABS, &["ctrl+9"]),
+    info(Command::SplitRight, "split_right", ["Sağa böl", "Split right", "Rechts teilen"], PANES, &["ctrl+shift+d"]),
+    info(Command::SplitDown, "split_down", ["Aşağı böl", "Split down", "Unten teilen"], PANES, &["ctrl+shift+e"]),
+    info(Command::ToggleZoom, "toggle_zoom", ["Bölmeyi tam ekran yap / geri al", "Toggle maximized pane", "Bereich maximieren / wiederherstellen"], PANES, &["ctrl+shift+enter"]),
+    info(Command::NextPane, "next_pane", ["Sonraki bölme", "Next pane", "Nächster Bereich"], PANES, &["ctrl+alt+right", "ctrl+alt+down"]),
+    info(Command::PrevPane, "prev_pane", ["Önceki bölme", "Previous pane", "Vorheriger Bereich"], PANES, &["ctrl+alt+left", "ctrl+alt+up"]),
+    info(Command::ToggleSidebar, "toggle_sidebar", ["Kenar çubuğunu aç/kapat", "Toggle sidebar", "Seitenleiste ein/aus"], VIEW, &["ctrl+shift+b"]),
+    info(Command::ToggleAi, "toggle_ai", ["AI panelini aç/kapat", "Toggle AI panel", "KI-Panel ein/aus"], VIEW, &["ctrl+shift+a"]),
+    info(Command::ZoomIn, "zoom_in", ["Arayüzü büyüt", "Zoom in", "Oberfläche vergrößern"], VIEW, &["ctrl+="]),
+    info(Command::ZoomOut, "zoom_out", ["Arayüzü küçült", "Zoom out", "Oberfläche verkleinern"], VIEW, &["ctrl+-"]),
+    info(Command::ZoomReset, "zoom_reset", ["Arayüz boyutunu sıfırla", "Reset UI size", "Oberflächengröße zurücksetzen"], VIEW, &["ctrl+0"]),
 ];
 
 pub fn info_of(command: Command) -> &'static Info {
@@ -169,7 +194,7 @@ impl Binding {
     pub fn display_parts(&self) -> Vec<String> {
         let mut parts = Vec::new();
         if self.ctrl {
-            parts.push("Ctrl".to_string());
+            parts.push(crate::i18n::t("Ctrl", "Ctrl", "Strg").to_string());
         }
         if self.alt {
             parts.push("Alt".to_string());
@@ -224,7 +249,7 @@ fn display_key(k: &str) -> String {
         "right" => "→".into(),
         "enter" => "Enter".into(),
         "tab" => "Tab".into(),
-        "space" => "Boşluk".into(),
+        "space" => crate::i18n::t("Boşluk", "Space", "Leertaste").into(),
         "escape" => "Esc".into(),
         "backspace" => "Backspace".into(),
         "delete" => "Delete".into(),
@@ -263,7 +288,11 @@ impl Keymap {
                     for part in text.split(',').map(str::trim).filter(|p| !p.is_empty()) {
                         match Binding::parse(part) {
                             Some(b) => list.push(b),
-                            None => errors.push(format!("[keys] {}: \"{part}\" anlaşılmadı", info.id)),
+                            None => errors.push(crate::i18n::pick(
+                                format!("[keys] {}: \"{part}\" anlaşılmadı", info.id),
+                                format!("[keys] {}: \"{part}\" not understood", info.id),
+                                format!("[keys] {}: \"{part}\" nicht erkannt", info.id),
+                            )),
                         }
                     }
                     list
@@ -274,7 +303,11 @@ impl Keymap {
         }
         for id in overrides.keys() {
             if !COMMANDS.iter().any(|i| i.id == id) {
-                errors.push(format!("[keys] bilinmeyen komut: {id}"));
+                errors.push(crate::i18n::pick(
+                    format!("[keys] bilinmeyen komut: {id}"),
+                    format!("[keys] unknown command: {id}"),
+                    format!("[keys] unbekannter Befehl: {id}"),
+                ));
             }
         }
         map
@@ -314,6 +347,7 @@ mod tests {
 
     #[test]
     fn parse_and_format() {
+        crate::i18n::set_lang(crate::i18n::Lang::En); // "Ctrl" (Almancada "Strg")
         let b = Binding::parse("Ctrl+Shift+T").unwrap();
         assert_eq!(b.to_config(), "ctrl+shift+t");
         assert_eq!(b.display(), "Ctrl+Shift+T");

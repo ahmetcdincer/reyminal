@@ -1,4 +1,4 @@
-//! Ayarlar ekranı (⚙, ana alanın tamamında; solda kategoriler): "Görünüm", "Genel" ve "Klavye kısayolları" sayfaları.
+//! Ayarlar ekranı (⚙, ana alanın tamamında; solda kategoriler): tr("Görünüm", "Appearance", "Darstellung"), tr("Genel", "General", "Allgemein") ve tr("Klavye kısayolları", "Keyboard shortcuts", "Tastenkürzel") sayfaları.
 //!
 //! Her seçim `config.toml`'a yazılır (yorumlar korunur) ve hemen uygulanır. Saydamlık
 //! kaydırıcısı sürüklenirken yalnızca bellekte değişir, bırakınca dosyaya yazılır.
@@ -12,6 +12,7 @@ use super::{
     view::{SIDEBAR_OPEN_W, alpha, icon, panel_bg},
 };
 use crate::{
+    i18n::{pick, t as tr},
     settings::{Backdrop, CursorKind, Settings, ThemeMode, Weight},
     theme::Theme,
 };
@@ -90,7 +91,7 @@ impl Workspace {
             .hover(|st| st.bg(t.ui_hover).text_color(t.ui_text))
             .on_click(cx.listener(|this, _, window, cx| this.perform(Action::CloseSettings, window, cx)))
             .child(icon(0xE76B, 10.))
-            .child("Terminale dön")
+            .child(tr("Terminale dön", "Back to terminal", "Zurück zum Terminal"))
             .child(div().ml_auto().text_size(px(10.5)).child("Esc"));
 
         let nav = div()
@@ -113,11 +114,11 @@ impl Workspace {
                     .text_size(px(11.))
                     .font_weight(gpui::FontWeight::SEMIBOLD)
                     .text_color(t.ui_muted)
-                    .child("AYARLAR"),
+                    .child(tr("AYARLAR", "SETTINGS", "EINSTELLUNGEN")),
             )
-            .child(nav_item("nav-appearance", "Görünüm", 0xE790, SettingsPage::Appearance, cx))
-            .child(nav_item("nav-general", "Genel", 0xE713, SettingsPage::General, cx))
-            .child(nav_item("nav-keys", "Klavye kısayolları", 0xE765, SettingsPage::Keys, cx))
+            .child(nav_item("nav-appearance", tr("Görünüm", "Appearance", "Darstellung"), 0xE790, SettingsPage::Appearance, cx))
+            .child(nav_item("nav-general", tr("Genel", "General", "Allgemein"), 0xE713, SettingsPage::General, cx))
+            .child(nav_item("nav-keys", tr("Klavye kısayolları", "Keyboard shortcuts", "Tastenkürzel"), 0xE765, SettingsPage::Keys, cx))
             .child(div().flex_1())
             .child(
                 div()
@@ -210,8 +211,8 @@ impl Workspace {
         let themes = div()
             .flex()
             .gap(px(14.))
-            .child(theme_card("theme-dark", "Koyu", Theme::default(), ThemeMode::Dark, !light_now, cx))
-            .child(theme_card("theme-light", "Açık", Theme::light(), ThemeMode::Light, light_now, cx));
+            .child(theme_card("theme-dark", tr("Koyu", "Dark", "Dunkel"), Theme::default(), ThemeMode::Dark, !light_now, cx))
+            .child(theme_card("theme-light", tr("Açık", "Light", "Hell"), Theme::light(), ThemeMode::Light, light_now, cx));
 
         // Vurgu renkleri
         let current = s.theme.ui_accent;
@@ -284,7 +285,7 @@ impl Workspace {
             fonts
                 .iter()
                 .map(|f| {
-                    let label: SharedString = if f == "Hack" { "Hack (gömülü)".into() } else { f.clone().into() };
+                    let label: SharedString = if f == "Hack" { tr("Hack (gömülü)", "Hack (built-in)", "Hack (integriert)").into() } else { f.clone().into() };
                     (label, *f == s.font_family.as_ref(), Action::SetConfig("font", "family", quoted(f)))
                 })
                 .collect(),
@@ -326,11 +327,11 @@ impl Workspace {
 
         let size = s.font_size.round() as i32;
         let lh = (s.line_height * 10.).round() as i32;
-        let weights = [("İnce", Weight::Light, "light"), ("Normal", Weight::Normal, "normal"), ("Orta", Weight::Medium, "medium"), ("Kalın", Weight::Bold, "bold")]
+        let weights = [(tr("İnce", "Light", "Dünn"), Weight::Light, "light"), ("Normal", Weight::Normal, "normal"), (tr("Orta", "Medium", "Mittel"), Weight::Medium, "medium"), (tr("Kalın", "Bold", "Fett"), Weight::Bold, "bold")]
             .into_iter()
             .map(|(label, w, id)| (SharedString::from(label), s.font_weight == w, Action::SetConfig("font", "weight", quoted(id))))
             .collect();
-        let cursors = [("Blok", CursorKind::Block, "block"), ("Çubuk", CursorKind::Bar, "bar"), ("Alt çizgi", CursorKind::Underline, "underline")]
+        let cursors = [(tr("Blok", "Block", "Block"), CursorKind::Block, "block"), (tr("Çubuk", "Bar", "Balken"), CursorKind::Bar, "bar"), (tr("Alt çizgi", "Underline", "Unterstrich"), CursorKind::Underline, "underline")]
             .into_iter()
             .map(|(label, k, id)| (SharedString::from(label), s.cursor_shape == k, Action::SetConfig("cursor", "shape", quoted(id))))
             .collect();
@@ -339,46 +340,54 @@ impl Workspace {
         div()
             .flex()
             .flex_col()
-            .child(section("Tema", t))
+            .child(section(tr("Tema", "Theme", "Design"), t))
             .child(div().py(px(10.)).child(themes))
             .child(row(
-                "Windows ile eşitle",
-                "Windows açık/koyu temaya geçince Reyminal de geçer",
+                tr("Windows ile eşitle", "Sync with Windows", "Mit Windows synchronisieren"),
+                tr("Windows açık/koyu temaya geçince Reyminal de geçer", "Reyminal follows Windows light/dark mode", "Reyminal folgt dem hellen/dunklen Modus von Windows"),
                 toggle("sync-os", system, Action::SetConfig("appearance", "theme", quoted(if system { if light_now { "light" } else { "dark" } } else { "system" })), t, cx),
                 t,
             ))
-            .child(row("Vurgu rengi", "", swatches, t))
-            .child(section("Pencere", t))
+            .child(row(tr("Vurgu rengi", "Accent color", "Akzentfarbe"), "", swatches, t))
+            .child(section(tr("Pencere", "Window", "Fenster"), t))
             .child(row(
-                "Arayüz boyutu",
-                "Ctrl+tekerlek, Ctrl+= / Ctrl+- / Ctrl+0",
-                stepper("ui-zoom", format!("%{}", (s.ui_zoom * 100.).round()), Action::ZoomOut, Action::ZoomIn, t, cx),
+                tr("Arayüz boyutu", "UI size", "Oberflächengröße"),
+                tr("Ctrl+tekerlek, Ctrl+= / Ctrl+- / Ctrl+0", "Ctrl+wheel, Ctrl+= / Ctrl+- / Ctrl+0", "Strg+Mausrad, Strg+= / Strg+- / Strg+0"),
+                stepper("ui-zoom", {
+                    let z = (s.ui_zoom * 100.).round();
+                    pick(format!("%{z}"), format!("{z}%"), format!("{z} %"))
+                }, Action::ZoomOut, Action::ZoomIn, t, cx),
                 t,
             ))
-            .child(row_owned(format!("Pencere saydamlığı: {percent}"), "Sürükleyerek ayarla", slider, t))
+            .child(row_owned(
+                pick(
+                    format!("Pencere saydamlığı: {percent}"),
+                    format!("Window opacity: {percent}"),
+                    format!("Fensterdeckkraft: {percent}"),
+                ), tr("Sürükleyerek ayarla", "Drag to adjust", "Zum Anpassen ziehen"), slider, t))
             .child(row(
-                "Arka plan efekti",
-                if s.opacity >= 1. { "Saydamlık 100 iken görünmez" } else { "Saydam alanın arkası" },
+                tr("Arka plan efekti", "Background effect", "Hintergrundeffekt"),
+                if s.opacity >= 1. { tr("Saydamlık 100 iken görünmez", "Not visible at 100% opacity", "Bei 100 % Deckkraft nicht sichtbar") } else { tr("Saydam alanın arkası", "Behind transparent areas", "Hinter transparenten Bereichen") },
                 choice(
                     "backdrop",
                     vec![
-                        ("Yok".into(), s.backdrop == Backdrop::None, Action::SetConfig("appearance", "backdrop", quoted("none"))),
-                        ("Bulanık".into(), s.backdrop == Backdrop::Blur, Action::SetConfig("appearance", "backdrop", quoted("blur"))),
+                        (tr("Yok", "None", "Keiner").into(), s.backdrop == Backdrop::None, Action::SetConfig("appearance", "backdrop", quoted("none"))),
+                        (tr("Bulanık", "Blur", "Unscharf").into(), s.backdrop == Backdrop::Blur, Action::SetConfig("appearance", "backdrop", quoted("blur"))),
                     ],
                     t,
                     cx,
                 ),
                 t,
             ))
-            .child(section("Bölmeler", t))
-            .child(row("Etkin olmayan bölmeleri soluklaştır", "", toggle("dim", s.dim_inactive, Action::SetConfig("panes", "dim_inactive", flag(!s.dim_inactive)), t, cx), t))
+            .child(section(tr("Bölmeler", "Panes", "Bereiche"), t))
+            .child(row(tr("Etkin olmayan bölmeleri soluklaştır", "Dim inactive panes", "Inaktive Bereiche abblenden"), "", toggle("dim", s.dim_inactive, Action::SetConfig("panes", "dim_inactive", flag(!s.dim_inactive)), t, cx), t))
             .child(row(
-                "Odak fareyi izlesin",
-                "Fare hangi bölmenin üstündeyse o bölme odaklanır",
+                tr("Odak fareyi izlesin", "Focus follows mouse", "Fokus folgt der Maus"),
+                tr("Fare hangi bölmenin üstündeyse o bölme odaklanır", "The pane under the mouse gets focus", "Der Bereich unter der Maus erhält den Fokus"),
                 toggle("ffm", s.focus_follows_mouse, Action::SetConfig("panes", "focus_follows_mouse", flag(!s.focus_follows_mouse)), t, cx),
                 t,
             ))
-            .child(section("Metin", t))
+            .child(section(tr("Metin", "Text", "Text"), t))
             .child(
                 div()
                     .py(px(10.))
@@ -387,7 +396,7 @@ impl Workspace {
                     .flex()
                     .flex_col()
                     .gap(px(8.))
-                    .child(div().text_size(px(13.)).child("Terminal yazı tipi"))
+                    .child(div().text_size(px(13.)).child(tr("Terminal yazı tipi", "Terminal font", "Terminal-Schriftart")))
                     .child(font_chips)
                     .child(
                         div()
@@ -403,14 +412,14 @@ impl Workspace {
                                 cx.notify();
                             }))
                             .child(checkbox(self.all_fonts, t))
-                            .child("Tüm sistem yazı tiplerini göster"),
+                            .child(tr("Tüm sistem yazı tiplerini göster", "Show all system fonts", "Alle Systemschriftarten anzeigen")),
                     )
                     .children(all_fonts_list),
             )
-            .child(row("Kalınlık", "", choice("weight", weights, t, cx), t))
+            .child(row(tr("Kalınlık", "Weight", "Schriftstärke"), "", choice("weight", weights, t, cx), t))
             .child(row(
-                "Yazı boyutu",
-                "Yalnız terminal yazısı (arayüz boyutu: Pencere bölümü)",
+                tr("Yazı boyutu", "Font size", "Schriftgröße"),
+                tr("Yalnız terminal yazısı (arayüz boyutu: Pencere bölümü)", "Terminal text only (UI size: Window section)", "Nur Terminaltext (Oberflächengröße: Abschnitt Fenster)"),
                 stepper(
                     "size",
                     format!("{size}"),
@@ -422,7 +431,7 @@ impl Workspace {
                 t,
             ))
             .child(row(
-                "Satır aralığı",
+                tr("Satır aralığı", "Line height", "Zeilenhöhe"),
                 "",
                 stepper(
                     "lh",
@@ -435,34 +444,34 @@ impl Workspace {
                 t,
             ))
             .child(row(
-                "Bitişik harfler",
-                "=> != gibi işaretleri tek karakter gösterir (yazı tipi destekliyorsa)",
+                tr("Bitişik harfler", "Ligatures", "Ligaturen"),
+                tr("=> != gibi işaretleri tek karakter gösterir (yazı tipi destekliyorsa)", "Shows symbols like => != as a single glyph (if the font supports it)", "Zeigt Zeichen wie => != als ein Symbol (sofern die Schriftart es unterstützt)"),
                 toggle("liga", s.ligatures, Action::SetConfig("font", "ligatures", flag(!s.ligatures)), t, cx),
                 t,
             ))
-            .child(section("İmleç", t))
-            .child(row("İmleç tipi", "", choice("cursor", cursors, t, cx), t))
+            .child(section(tr("İmleç", "Cursor", "Cursor"), t))
+            .child(row(tr("İmleç tipi", "Cursor style", "Cursorform"), "", choice("cursor", cursors, t, cx), t))
             .child(row(
-                "Yanıp sönen imleç",
-                "Yalnızca odaktaki terminalde çalışır",
+                tr("Yanıp sönen imleç", "Blinking cursor", "Blinkender Cursor"),
+                tr("Yalnızca odaktaki terminalde çalışır", "Only in the focused terminal", "Nur im fokussierten Terminal"),
                 toggle("blink", s.cursor_blink, Action::SetConfig("cursor", "blink", flag(!s.cursor_blink)), t, cx),
                 t,
             ))
-            .child(section("Sekmeler", t))
+            .child(section(tr("Sekmeler", "Tabs", "Tabs"), t))
             .child(row(
-                "Sekme göstergeleri",
-                "Son komutun sonucu (✓ / ✗) ve arka planda biten komut noktası",
+                tr("Sekme göstergeleri", "Tab indicators", "Tab-Anzeigen"),
+                tr("Son komutun sonucu (✓ / ✗) ve arka planda biten komut noktası", "Last command result (✓ / ✗) and a dot when a background command finishes", "Ergebnis des letzten Befehls (✓ / ✗) und Punkt, wenn ein Hintergrundbefehl fertig ist"),
                 toggle("indicators", s.tab_indicators, Action::SetConfig("tabs", "indicators", flag(!s.tab_indicators)), t, cx),
                 t,
             ))
             .child(row(
-                "Kapatma düğmesi",
+                tr("Kapatma düğmesi", "Close button", "Schließen-Schaltfläche"),
                 "",
                 choice(
                     "close-side",
                     vec![
-                        ("Solda".into(), s.close_on_left, Action::SetConfig("tabs", "close_button", quoted("left"))),
-                        ("Sağda".into(), !s.close_on_left, Action::SetConfig("tabs", "close_button", quoted("right"))),
+                        (tr("Solda", "Left", "Links").into(), s.close_on_left, Action::SetConfig("tabs", "close_button", quoted("left"))),
+                        (tr("Sağda", "Right", "Rechts").into(), !s.close_on_left, Action::SetConfig("tabs", "close_button", quoted("right"))),
                     ],
                     t,
                     cx,
@@ -470,15 +479,15 @@ impl Workspace {
                 t,
             ))
             .child(row(
-                "Yeni sekme etkin sekmenin rengini alsın",
+                tr("Yeni sekme etkin sekmenin rengini alsın", "New tabs inherit the active tab's color", "Neue Tabs übernehmen die Farbe des aktiven Tabs"),
                 "",
                 toggle("inherit", s.inherit_color, Action::SetConfig("tabs", "inherit_color", flag(!s.inherit_color)), t, cx),
                 t,
             ))
-            .child(section("Tam ekran uygulamalar", t))
+            .child(section(tr("Tam ekran uygulamalar", "Full-screen apps", "Vollbild-Apps"), t))
             .child(row(
-                "Özel kenar boşluğu",
-                "vim, htop, less gibi tam ekran programlarda",
+                tr("Özel kenar boşluğu", "Custom padding", "Eigener Rand"),
+                tr("vim, htop, less gibi tam ekran programlarda", "In full-screen programs like vim, htop, less", "In Vollbildprogrammen wie vim, htop, less"),
                 toggle(
                     "alt-pad",
                     s.alt_padding.is_some(),
@@ -490,7 +499,7 @@ impl Workspace {
             ))
             .when(s.alt_padding.is_some(), |d| {
                 d.child(row(
-                    "Kenar boşluğu (piksel)",
+                    tr("Kenar boşluğu (piksel)", "Padding (pixels)", "Rand (Pixel)"),
                     "",
                     stepper(
                         "alt-pad-px",
@@ -514,7 +523,7 @@ impl Workspace {
         let has_pwsh =
             std::env::var_os("PATH").is_some_and(|paths| std::env::split_paths(&paths).any(|p| p.join("pwsh.exe").is_file()));
         let mut shells: Vec<(SharedString, bool, Action)> =
-            vec![("Otomatik".into(), program.is_empty(), Action::SetConfig("shell", "program", None))];
+            vec![(tr("Otomatik", "Automatic", "Automatisch").into(), program.is_empty(), Action::SetConfig("shell", "program", None))];
         if has_pwsh {
             shells.push(("PowerShell 7".into(), file == "pwsh.exe" || file == "pwsh", Action::SetConfig("shell", "program", quoted("pwsh.exe"))));
         }
@@ -523,14 +532,14 @@ impl Workspace {
             file == "powershell.exe" || file == "powershell",
             Action::SetConfig("shell", "program", quoted("powershell.exe")),
         ));
-        shells.push(("Komut İstemi".into(), file == "cmd.exe" || file == "cmd", Action::SetConfig("shell", "program", quoted("cmd.exe"))));
+        shells.push((tr("Komut İstemi", "Command Prompt", "Eingabeaufforderung").into(), file == "cmd.exe" || file == "cmd", Action::SetConfig("shell", "program", quoted("cmd.exe"))));
 
         let models = [("Haiku", "haiku"), ("Sonnet", "sonnet"), ("Opus", "opus")]
             .into_iter()
             .map(|(label, id)| (SharedString::from(label), s.ai_model == id, Action::SetConfig("ai", "model", quoted(id))))
             .collect();
 
-        use crate::i18n::{Lang, LangPref, t as tr};
+        use crate::i18n::{Lang, LangPref};
         let sys = match crate::i18n::system_lang() {
             Lang::Tr => "Türkçe",
             Lang::En => "English",
@@ -549,12 +558,16 @@ impl Workspace {
         div()
             .flex()
             .flex_col()
-            .child(section("Dil", t))
-            .child(row("Arayüz dili", "Otomatik: Windows diline göre; bilinmeyen dillerde İngilizce", choice("language", langs, t, cx), t))
-            .child(section("Kabuk", t))
-            .child(row("Varsayılan kabuk", "Yeni açılan terminallerde geçerli", choice("shell", shells, t, cx), t))
-            .child(section("AI asistan", t))
-            .child(row("Model", "\"Özetle\" düğmesi bu Claude modelini kullanır", choice("model", models, t, cx), t))
+            .child(section(tr("Dil", "Language", "Sprache"), t))
+            .child(row(tr("Arayüz dili", "Interface language", "Sprache der Oberfläche"), tr("Otomatik: Windows diline göre; bilinmeyen dillerde İngilizce", "Automatic: follows the Windows language; English for unsupported languages", "Automatisch: folgt der Windows-Sprache; sonst Englisch"), choice("language", langs, t, cx), t))
+            .child(section(tr("Kabuk", "Shell", "Shell"), t))
+            .child(row(tr("Varsayılan kabuk", "Default shell", "Standard-Shell"), tr("Yeni açılan terminallerde geçerli", "Applies to newly opened terminals", "Gilt für neu geöffnete Terminals"), choice("shell", shells, t, cx), t))
+            .child(section(tr("AI asistan", "AI assistant", "KI-Assistent"), t))
+            .child(row("Model", tr(
+                    "\"Özetle\" düğmesi bu Claude modelini kullanır",
+                    "The \"Summarize\" button uses this Claude model",
+                    "Die Schaltfläche „Zusammenfassen“ nutzt dieses Claude-Modell",
+                ), choice("model", models, t, cx), t))
             .into_any_element()
     }
 
@@ -578,7 +591,14 @@ impl Workspace {
         self.opacity_drag = false;
         let value = (cx.global::<Settings>().opacity * 100.).round();
         if let Err(e) = Settings::set_value("appearance", "opacity", Some(&format!("{value}"))) {
-            self.show_toast(format!("Ayar kaydedilemedi: {e}"), cx);
+            self.show_toast(
+                pick(
+                    format!("Ayar kaydedilemedi: {e}"),
+                    format!("Couldn't save setting: {e}"),
+                    format!("Einstellung konnte nicht gespeichert werden: {e}"),
+                ),
+                cx,
+            );
         }
     }
 }
