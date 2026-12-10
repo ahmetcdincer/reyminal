@@ -57,7 +57,7 @@ jobs:
   build:
     needs: version
     strategy:
-      fail-fast: true
+      fail-fast: false
       matrix:
         include:
           - os: windows-latest
@@ -65,7 +65,7 @@ jobs:
           # Eski glibc ile derlenen ikili yeni dağıtımlarda da çalışır.
           - os: ubuntu-22.04
             name: linux-x64
-          - os: macos-14
+          - os: macos-latest
             name: macos-universal
     runs-on: ${{ matrix.os }}
     env:

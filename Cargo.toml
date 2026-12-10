@@ -41,3 +41,5 @@ strip = true
 gpui = { path = "vendor/gpui" }
 # Yamalı kopya: ConPTY imleç devralma (bkz. vendor/alacritty_terminal/REYMINAL.md).
 alacritty_terminal = { path = "vendor/alacritty_terminal" }
+# Yamalı kopya: yeni libc'de Linux'ta ENOATTR yok (gpui → zed-async-tar → xattr 0.2; bkz. vendor/xattr/REYMINAL.md).
+xattr = { path = "vendor/xattr" }
