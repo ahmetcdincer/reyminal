@@ -165,7 +165,7 @@ fn pretty_title(raw: &str) -> SharedString {
     let stem = file.strip_suffix(".exe").or_else(|| file.strip_suffix(".EXE"));
     match stem.map(str::to_ascii_lowercase).as_deref() {
         Some("powershell" | "pwsh") => "PowerShell".into(),
-        Some("cmd") => "Komut İstemi".into(),
+        Some("cmd") => crate::i18n::t("Komut İstemi", "Command Prompt", "Eingabeaufforderung").into(),
         Some(_) => stem.unwrap().to_string().into(),
         None if raw.is_empty() => "PowerShell".into(),
         None => raw.to_string().into(),
@@ -553,7 +553,7 @@ impl TerminalView {
             window.focus(&input.focus_handle(cx));
             return;
         }
-        let input = cx.new(|cx| TextInput::new(&initial, "Terminalde ara…", cx));
+        let input = cx.new(|cx| TextInput::new(&initial, crate::i18n::t("Terminalde ara…", "Find in terminal…", "Im Terminal suchen…"), cx));
         let sub = cx.subscribe_in(&input, window, |this, _, ev: &InputEvent, window, cx| match ev {
             InputEvent::Changed => this.find_update(cx),
             InputEvent::Submit | InputEvent::Move(-1) => this.find_step(Direction::Left, cx),
@@ -1164,7 +1164,7 @@ impl Render for TerminalView {
 
         let find_bar = self.find.as_ref().map(|f| {
             let t = &cx.global::<Settings>().theme;
-            let status = if f.missing { "yok" } else if f.current.is_some() { "Enter ↑ · ↓" } else { "" };
+            let status = if f.missing { crate::i18n::t("yok", "none", "keine") } else if f.current.is_some() { "Enter ↑ · ↓" } else { "" };
             div()
                 .absolute()
                 .top(px(6.))
