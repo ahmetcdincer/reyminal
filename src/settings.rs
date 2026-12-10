@@ -95,6 +95,164 @@ model = "haiku"
 # toggle_ai = ""   (boş: kısayol yok)
 "##;
 
+const DEFAULT_CONFIG_EN: &str = r##"# Reyminal settings — applied as soon as you save.
+# Most of them can also be changed in the ⚙ Settings screen in the title bar.
+
+[general]
+# Interface language: "auto" (follows Windows), "tr", "en", "de"
+language = "auto"
+
+[appearance]
+# "dark", "light" or "system" (follows Windows light/dark mode)
+theme = "dark"
+# Window opacity, 30-100
+opacity = 100
+# Background when transparent: "none" or "blur"
+backdrop = "none"
+# Size of the whole interface, percent (Ctrl+wheel, Ctrl+= / Ctrl+-)
+zoom = 100
+
+[font]
+# Hack is bundled with the app; you can also use any installed font.
+family = "Hack"
+size = 14
+# Line height, as a multiple of the font size
+line_height = 1.4
+# "light", "normal", "medium", "bold"
+weight = "normal"
+# Ligatures (=> != etc.), if the font supports them
+ligatures = false
+
+[cursor]
+# "block", "bar", "underline"
+shape = "block"
+blink = false
+
+[panes]
+dim_inactive = false
+focus_follows_mouse = false
+
+[tabs]
+indicators = true
+# "right" or "left"
+close_button = "right"
+inherit_color = false
+
+[terminal]
+# Padding for full-screen apps (vim, htop), in pixels. Remove for normal padding.
+# alt_screen_padding = 0
+
+[shell]
+# If empty: PowerShell 7 (pwsh) when installed, otherwise Windows PowerShell.
+# program = "pwsh.exe"
+# args = ["-NoLogo"]
+
+[ai]
+# The "Summarize" button in the AI panel uses your Claude Code install (claude -p);
+# it only runs when you click it. Model: "haiku" (fast, low quota), "sonnet", "opus".
+model = "haiku"
+
+[colors]
+# Override any theme color. Available names:
+# background, foreground, cursor, selection, accent, accent2,
+# black, red, green, yellow, blue, magenta, cyan, white,
+# bright_black, bright_red, bright_green, bright_yellow,
+# bright_blue, bright_magenta, bright_cyan, bright_white
+#
+# background = "#111214"
+# accent = "#d9a35e"
+
+[keys]
+# Keyboard shortcuts (can also be changed in Settings → Keyboard shortcuts).
+# new_tab = "ctrl+t"
+# split_right = "ctrl+shift+d, ctrl+alt+d"
+# toggle_ai = ""   (empty: no shortcut)
+"##;
+
+const DEFAULT_CONFIG_DE: &str = r##"# Reyminal-Einstellungen — werden beim Speichern sofort übernommen.
+# Die meisten lassen sich auch über ⚙ Einstellungen in der Titelleiste ändern.
+
+[general]
+# Sprache der Oberfläche: "auto" (wie Windows), "tr", "en", "de"
+language = "auto"
+
+[appearance]
+# "dark", "light" oder "system" (folgt dem hellen/dunklen Modus von Windows)
+theme = "dark"
+# Fensterdeckkraft, 30-100
+opacity = 100
+# Hintergrund bei Transparenz: "none" oder "blur"
+backdrop = "none"
+# Größe der gesamten Oberfläche in Prozent (Strg+Mausrad, Strg+= / Strg+-)
+zoom = 100
+
+[font]
+# Hack ist im Programm enthalten; jede installierte Schriftart ist ebenfalls möglich.
+family = "Hack"
+size = 14
+# Zeilenhöhe als Vielfaches der Schriftgröße
+line_height = 1.4
+# "light", "normal", "medium", "bold"
+weight = "normal"
+# Ligaturen (=> != usw.), sofern die Schriftart sie unterstützt
+ligatures = false
+
+[cursor]
+# "block", "bar", "underline"
+shape = "block"
+blink = false
+
+[panes]
+dim_inactive = false
+focus_follows_mouse = false
+
+[tabs]
+indicators = true
+# "right" oder "left"
+close_button = "right"
+inherit_color = false
+
+[terminal]
+# Rand für Vollbild-Apps (vim, htop) in Pixeln. Entfernen für normalen Rand.
+# alt_screen_padding = 0
+
+[shell]
+# Leer: PowerShell 7 (pwsh), falls installiert, sonst Windows PowerShell.
+# program = "pwsh.exe"
+# args = ["-NoLogo"]
+
+[ai]
+# Die Schaltfläche „Zusammenfassen“ im KI-Panel nutzt deine Claude-Code-Installation
+# (claude -p) und läuft nur, wenn du sie anklickst. Modell: "haiku" (schnell, wenig
+# Kontingent), "sonnet", "opus".
+model = "haiku"
+
+[colors]
+# Beliebige Themenfarbe überschreiben. Verfügbare Namen:
+# background, foreground, cursor, selection, accent, accent2,
+# black, red, green, yellow, blue, magenta, cyan, white,
+# bright_black, bright_red, bright_green, bright_yellow,
+# bright_blue, bright_magenta, bright_cyan, bright_white
+#
+# background = "#111214"
+# accent = "#d9a35e"
+
+[keys]
+# Tastenkürzel (auch unter Einstellungen → Tastenkürzel änderbar).
+# new_tab = "ctrl+t"
+# split_right = "ctrl+shift+d, ctrl+alt+d"
+# toggle_ai = ""   (leer: kein Tastenkürzel)
+"##;
+
+/// Açıklamalı varsayılan ayar dosyası, Windows diline göre.
+fn default_config() -> &'static str {
+    match crate::i18n::system_lang() {
+        crate::i18n::Lang::Tr => DEFAULT_CONFIG,
+        crate::i18n::Lang::De => DEFAULT_CONFIG_DE,
+        crate::i18n::Lang::En => DEFAULT_CONFIG_EN,
+    }
+}
+
 /// Windows koyu temada mı (tema "system" iken kullanılır; pencereden güncellenir).
 pub static SYSTEM_DARK: AtomicBool = AtomicBool::new(true);
 
@@ -416,8 +574,9 @@ impl Settings {
     /// config.toml'da tek bir değeri değiştirir; yorumlar ve düzen korunur.
     /// `value` TOML biçiminde verilir (`"\"pwsh.exe\""`, `"14"`); `None` satırı kaldırır.
     pub fn set_value(section: &str, key: &str, value: Option<&str>) -> Result<(), String> {
-        let path = Self::config_path().ok_or("Ayar klasörü bulunamadı")?;
-        let text = std::fs::read_to_string(&path).unwrap_or_else(|_| DEFAULT_CONFIG.to_string());
+        let path = Self::config_path()
+            .ok_or(crate::i18n::t("Ayar klasörü bulunamadı", "Settings folder not found", "Einstellungsordner nicht gefunden"))?;
+        let text = std::fs::read_to_string(&path).unwrap_or_else(|_| default_config().to_string());
         if let Some(dir) = path.parent() {
             let _ = std::fs::create_dir_all(dir);
         }
@@ -431,7 +590,7 @@ impl Settings {
             if let Some(dir) = path.parent() {
                 let _ = std::fs::create_dir_all(dir);
             }
-            let _ = std::fs::write(&path, DEFAULT_CONFIG);
+            let _ = std::fs::write(&path, default_config());
         }
         match std::fs::read_to_string(&path) {
             Ok(text) => match toml::from_str::<ConfigFile>(&text) {
@@ -505,6 +664,32 @@ fn edit_toml(text: &str, section: &str, key: &str, value: Option<&str>) -> Strin
         (None, None) => {}
     }
     lines.join("\n") + "\n"
+}
+
+#[cfg(test)]
+mod default_config_tests {
+    use super::{ConfigFile, DEFAULT_CONFIG, DEFAULT_CONFIG_DE, DEFAULT_CONFIG_EN};
+
+    /// Tablo yapısı (bölümler ve anahtarlar, değerler dahil) — yorumlar hariç.
+    fn shape(text: &str) -> toml::Value {
+        toml::from_str(text).expect("default config parses as TOML")
+    }
+
+    #[test]
+    fn translations_match() {
+        for text in [DEFAULT_CONFIG, DEFAULT_CONFIG_EN, DEFAULT_CONFIG_DE] {
+            toml::from_str::<ConfigFile>(text).expect("default config parses into ConfigFile");
+        }
+        let tr = shape(DEFAULT_CONFIG);
+        assert_eq!(tr, shape(DEFAULT_CONFIG_EN));
+        assert_eq!(tr, shape(DEFAULT_CONFIG_DE));
+        // Yorumlu örnek satırlar da aynı olmalı.
+        let commented = |s: &str| -> Vec<String> {
+            s.lines().filter(|l| l.starts_with("# ") && l.contains(" = ")).map(|l| l.split("   ").next().unwrap_or(l).to_string()).collect()
+        };
+        assert_eq!(commented(DEFAULT_CONFIG), commented(DEFAULT_CONFIG_EN));
+        assert_eq!(commented(DEFAULT_CONFIG), commented(DEFAULT_CONFIG_DE));
+    }
 }
 
 #[cfg(test)]

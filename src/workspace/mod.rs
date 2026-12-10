@@ -31,6 +31,7 @@ use crate::{
     ai::{self, Insight},
     editor::{FileEvent, FileView},
     git,
+    i18n::{self, pick},
     input::{InputEvent, TextInput},
     settings::Settings,
     settings::step_zoom,
@@ -225,7 +226,7 @@ pub fn load_snippets() -> Vec<Snippet> {
 
 /// Komutu listeye ekler (zaten varsa eklemez). Dosyanın yorum başlığı korunur.
 fn save_snippet(command: &str) -> Result<bool, String> {
-    let path = snippets_path().ok_or("Ayar klasörü bulunamadı")?;
+    let path = snippets_path().ok_or(i18n::t("Ayar klasörü bulunamadı", "Settings folder not found", "Einstellungsordner nicht gefunden"))?;
     let mut list = load_snippets();
     if list.iter().any(|s| s.command == command) {
         return Ok(false);
@@ -712,7 +713,7 @@ impl Workspace {
                 let backend = match Backend::spawn(Some(pane.dir.clone()), command, cx.global::<Settings>()) {
                     Ok(b) => b,
                     Err(e) => {
-                        self.spawn_error = Some(format!("Kabuk başlatılamadı: {e}").into());
+                        self.spawn_error = Some(format!("{}: {e}", i18n::t("Kabuk başlatılamadı", "Could not start shell", "Shell konnte nicht gestartet werden")).into());
                         return;
                     }
                 };
@@ -853,9 +854,9 @@ impl Workspace {
             files.iter().map(|f| f.read(cx).path.file_name().unwrap_or_default().to_string_lossy().into_owned()).collect();
         let answer = window.prompt(
             PromptLevel::Warning,
-            &format!("Kaydedilmemiş değişiklikler var: {}", names.join(", ")),
-            Some("Kapatmadan önce kaydedilsin mi?"),
-            &["Kaydet", "Kaydetme", "Vazgeç"],
+            &format!("{}: {}", i18n::t("Kaydedilmemiş değişiklikler var", "Unsaved changes", "Nicht gespeicherte Änderungen"), names.join(", ")),
+            Some(i18n::t("Kapatmadan önce kaydedilsin mi?", "Save before closing?", "Vor dem Schließen speichern?")),
+            &[i18n::t("Kaydet", "Save", "Speichern"), i18n::t("Kaydetme", "Don't save", "Nicht speichern"), i18n::t("Vazgeç", "Cancel", "Abbrechen")],
             cx,
         );
         cx.spawn_in(window, async move |this, cx| {
@@ -1125,7 +1126,7 @@ impl Workspace {
             .map(|p| PathBuf::from(p.to_string_lossy().trim_start_matches(r"\\?\")))
             .unwrap_or(path);
         if !path.is_file() {
-            self.show_toast("Dosya bulunamadı", cx);
+            self.show_toast(i18n::t("Dosya bulunamadı", "File not found", "Datei nicht gefunden"), cx);
             return;
         }
         // Zaten açık mı?
@@ -1181,7 +1182,7 @@ impl Workspace {
             files: true,
             directories: false,
             multiple: true,
-            prompt: Some("Aç".into()),
+            prompt: Some(i18n::t("Aç", "Open", "Öffnen").into()),
         });
         cx.spawn_in(window, async move |this, cx| {
             let Ok(Ok(Some(paths))) = rx.await else { return };
@@ -1196,14 +1197,14 @@ impl Workspace {
 
     fn reopen_closed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some((g, saved)) = self.closed.pop() else {
-            self.show_toast("Geri açılacak sekme yok", cx);
+            self.show_toast(i18n::t("Geri açılacak sekme yok", "No closed tab to reopen", "Kein geschlossener Tab zum Wiederherstellen"), cx);
             return;
         };
         let mut next = self.next_pane;
         let tab = Tab::from_saved(saved, &mut next);
         self.next_pane = next;
         let Some(tab) = tab else {
-            self.show_toast("Sekmenin klasörü artık yok", cx);
+            self.show_toast(i18n::t("Sekmenin klasörü artık yok", "The tab's folder no longer exists", "Der Ordner des Tabs existiert nicht mehr"), cx);
             return;
         };
         if self.groups.is_empty() {
@@ -1254,7 +1255,7 @@ impl Workspace {
             Target::Pane(g, t, id) => self.tab(g, t).and_then(|tab| tab.root.find(id)).map(|p| p.label(cx)),
         };
         let Some(current) = current else { return };
-        let input = cx.new(|cx| TextInput::new(&current, "Ad (boş bırakırsan otomatik)", cx));
+        let input = cx.new(|cx| TextInput::new(&current, i18n::t("Ad (boş bırakırsan otomatik)", "Name (leave empty for automatic)", "Name (leer lassen für automatisch)"), cx));
         let sub = cx.subscribe_in(&input, window, move |this, _, ev: &InputEvent, window, cx| match ev {
             InputEvent::Submit => this.finish_rename(true, window, cx),
             InputEvent::Cancel => this.finish_rename(false, window, cx),
@@ -1301,8 +1302,8 @@ impl Workspace {
         }
         self.menu = None;
         let placeholder = match mode {
-            PaletteMode::All => "Sekme, komut ya da dosya ara…",
-            PaletteMode::Files => "Dosya ara…",
+            PaletteMode::All => i18n::t("Sekme, komut ya da dosya ara…", "Search tabs, commands or files…", "Tabs, Befehle oder Dateien suchen…"),
+            PaletteMode::Files => i18n::t("Dosya ara…", "Search files…", "Dateien suchen…"),
         };
         let input = cx.new(|cx| TextInput::new("", placeholder, cx));
         let sub = cx.subscribe_in(&input, window, |this, _, ev: &InputEvent, window, cx| {
@@ -1381,9 +1382,9 @@ impl Workspace {
         match text {
             Some(text) if !text.is_empty() => {
                 cx.write_to_clipboard(ClipboardItem::new_string(text));
-                self.show_toast(format!("{what} panoya kopyalandı"), cx);
+                self.show_toast(pick(format!("{what} panoya kopyalandı"), format!("{what} copied to clipboard"), format!("{what} in die Zwischenablage kopiert")), cx);
             }
-            _ => self.show_toast(format!("{what} yok"), cx),
+            _ => self.show_toast(pick(format!("{what} yok"), format!("{what} not available"), format!("{what} nicht verfügbar")), cx),
         }
     }
 
@@ -1459,7 +1460,7 @@ impl Workspace {
                 let term = self.active_tab().and_then(|tab| tab.ai_terminal()).cloned();
                 match term {
                     Some(term) => term.update(cx, |v, cx| v.open_find(window, cx)),
-                    None => self.show_toast("Bu sekmede açık bir terminal yok", cx),
+                    None => self.show_toast(i18n::t("Bu sekmede açık bir terminal yok", "No open terminal in this tab", "In diesem Tab ist kein Terminal geöffnet"), cx),
                 }
             }
             Action::ToggleZoom => {
@@ -1558,23 +1559,23 @@ impl Workspace {
             },
             Action::CopyDir(g, t) => {
                 let text = self.tab(g, t).map(|tab| tab.dir().to_string_lossy().into_owned());
-                self.copy(text, "Klasör yolu", cx);
+                self.copy(text, i18n::t("Klasör yolu", "Folder path", "Ordnerpfad"), cx);
             }
             Action::CopyBranch(g, t) => {
                 let text = self.tab(g, t).and_then(|tab| tab.branch().map(|b| b.to_string()));
-                self.copy(text, "Dal adı", cx);
+                self.copy(text, i18n::t("Dal adı", "Branch name", "Branch-Name"), cx);
             }
             Action::CopyTitle(g, t) => {
                 let text = self.tab(g, t).map(|tab| tab.label(cx).to_string());
-                self.copy(text, "Başlık", cx);
+                self.copy(text, i18n::t("Başlık", "Title", "Titel"), cx);
             }
             Action::CopyPaneTitle(g, t) => {
                 let text = self.tab(g, t).map(|tab| tab.focused_pane().label(cx).to_string());
-                self.copy(text, "Bölme başlığı", cx);
+                self.copy(text, i18n::t("Bölme başlığı", "Pane title", "Bereichstitel"), cx);
             }
             Action::CopyOutput(g, t) => {
                 let text = self.tab(g, t).and_then(Tab::ai_terminal).map(|term| term.read(cx).all_text());
-                self.copy(text, "Oturum çıktısı", cx);
+                self.copy(text, i18n::t("Oturum çıktısı", "Session output", "Sitzungsausgabe"), cx);
             }
             Action::Summarize(g, t) => self.summarize(g, t, cx),
             Action::ToggleStep(g, t, i) => {
@@ -1598,9 +1599,13 @@ impl Workspace {
                         .and_then(|text| std::fs::write(dir.join(format!("{name}.toml")), text).ok())
                         .is_some();
                     let msg = if ok {
-                        format!("\"{name}\" yapılandırması kaydedildi — aramadan açabilirsin")
+                        pick(
+                            format!("\"{name}\" yapılandırması kaydedildi — aramadan açabilirsin"),
+                            format!("Configuration \"{name}\" saved — open it from search"),
+                            format!("Konfiguration \"{name}\" gespeichert — über die Suche öffnen"),
+                        )
                     } else {
-                        "Yapılandırma kaydedilemedi".into()
+                        i18n::t("Yapılandırma kaydedilemedi", "Could not save configuration", "Konfiguration konnte nicht gespeichert werden").into()
                     };
                     self.show_toast(msg, cx);
                 }
@@ -1619,7 +1624,14 @@ impl Workspace {
                         let g = self.groups.len() - 1;
                         self.activate_tab(g, at, window, cx);
                     }
-                    None => self.show_toast("Yapılandırma açılamadı (klasörler hâlâ var mı?)", cx),
+                    None => self.show_toast(
+                        i18n::t(
+                            "Yapılandırma açılamadı (klasörler hâlâ var mı?)",
+                            "Could not open configuration (do the folders still exist?)",
+                            "Konfiguration konnte nicht geöffnet werden (existieren die Ordner noch?)",
+                        ),
+                        cx,
+                    ),
                 }
             }
             Action::RunCommand(command) => {
@@ -1629,9 +1641,16 @@ impl Workspace {
                 }
             }
             Action::SaveSnippet(command) => match save_snippet(&command) {
-                Ok(true) => self.show_toast("Komut kaydedildi — aramadan adıyla çalıştırabilirsin", cx),
-                Ok(false) => self.show_toast("Bu komut zaten kayıtlı", cx),
-                Err(e) => self.show_toast(format!("Kaydedilemedi: {e}"), cx),
+                Ok(true) => self.show_toast(
+                    i18n::t(
+                        "Komut kaydedildi — aramadan adıyla çalıştırabilirsin",
+                        "Command saved — run it by name from search",
+                        "Befehl gespeichert — über die Suche mit Namen ausführen",
+                    ),
+                    cx,
+                ),
+                Ok(false) => self.show_toast(i18n::t("Bu komut zaten kayıtlı", "This command is already saved", "Dieser Befehl ist bereits gespeichert"), cx),
+                Err(e) => self.show_toast(format!("{}: {e}", i18n::t("Kaydedilemedi", "Could not save", "Speichern fehlgeschlagen")), cx),
             },
             Action::EditSnippets => {
                 if let Some(path) = snippets_path() {
@@ -1693,7 +1712,7 @@ impl Workspace {
             }
             Action::SetConfig(section, key, value) => match Settings::set_value(section, key, value.as_deref()) {
                 Ok(()) => Settings::reload(cx),
-                Err(e) => self.show_toast(format!("Ayar kaydedilemedi: {e}"), cx),
+                Err(e) => self.show_toast(format!("{}: {e}", i18n::t("Ayar kaydedilemedi", "Could not save setting", "Einstellung konnte nicht gespeichert werden")), cx),
             },
             Action::ZoomIn => step_zoom(1, cx),
             Action::ZoomOut => step_zoom(-1, cx),
@@ -1712,7 +1731,7 @@ impl Workspace {
             return;
         }
         let Some(term) = tab.ai_terminal().cloned() else {
-            self.show_toast("Bu sekmede çalışan bir terminal yok", cx);
+            self.show_toast(i18n::t("Bu sekmede çalışan bir terminal yok", "No running terminal in this tab", "In diesem Tab läuft kein Terminal"), cx);
             return;
         };
         let id = term.entity_id();
