@@ -28,6 +28,8 @@ impl Workspace {
             self.key_search = Some(input);
         }
         if let Some(input) = &self.key_search {
+            // Dil oturum içinde değişmiş olabilir.
+            input.update(cx, |i, _| i.set_placeholder(tr("Kısayol ara…", "Search shortcuts…", "Tastenkürzel suchen…")));
             window.focus(&input.focus_handle(cx));
         }
     }

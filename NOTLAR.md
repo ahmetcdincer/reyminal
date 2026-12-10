@@ -272,6 +272,20 @@ yapıştırılır; Claude Code bunu görsel eki yapar. Ekran alıntısı araçla
 (DIB) de PNG'ye çevrilir. Gezginden kopyalanan dosyaların yolları tırnaklı yapıştırılır.
 Bir günden eski geçici görseller bir sonraki yapıştırmada silinir.
 
+### Dil (Türkçe / English / Deutsch)
+`src/i18n.rs`: metin çağrıldığı yerde üç dilde yazılır, `t("Ayarlar", "Settings", "Einstellungen")`.
+`[general] language = "auto"` iken Windows arayüz dili (GetUserDefaultUILanguage) kullanılır;
+Türkçe ya da Almanca değilse İngilizce. Ayarlar → Genel → Arayüz dili; değişiklik anında uygulanır.
+İlk açılışta yazılan config.toml da sistem diline göre (tr/de/en) yorumlanır. AI "Özetle" yanıtı
+arayüz dilinde gelir.
+
+### Release (GitHub Actions)
+`.github/workflows/release.yml`: main'e her push'ta (yalnızca *.md / docs değişmediyse) clippy +
+test + release derlemesi; `v{major}.{minor}.{n}` etiketiyle GitHub Release (exe, zip, SHA256SUMS).
+major.minor Cargo.toml'dan, yama numarası önceki etiketlerden artar. Elle `vX.Y.Z` etiketi de olur.
+`ci.yml`: PR ve diğer dallarda clippy + test. README görselleri `docs/screenshots/{en,tr}`
+(ayrı `APPDATA` ile açılan deneme ortamında alındı).
+
 ### Logo
 `assets/` içinde: `icon.png` (terminal işareti), `logo.png` (işaret + yazı, başlık çubuğu),
 `reyminal.ico` (exe ve görev çubuğu simgesi, `build.rs` ile exe'ye gömülür). Kaynak görsel:

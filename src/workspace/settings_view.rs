@@ -563,7 +563,7 @@ impl Workspace {
             .child(section(tr("Kabuk", "Shell", "Shell"), t))
             .child(row(tr("Varsayılan kabuk", "Default shell", "Standard-Shell"), tr("Yeni açılan terminallerde geçerli", "Applies to newly opened terminals", "Gilt für neu geöffnete Terminals"), choice("shell", shells, t, cx), t))
             .child(section(tr("AI asistan", "AI assistant", "KI-Assistent"), t))
-            .child(row("Model", tr(
+            .child(row(tr("Model", "Model", "Modell"), tr(
                     "\"Özetle\" düğmesi bu Claude modelini kullanır",
                     "The \"Summarize\" button uses this Claude model",
                     "Die Schaltfläche „Zusammenfassen“ nutzt dieses Claude-Modell",

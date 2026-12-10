@@ -32,6 +32,10 @@ pub struct TextInput {
 impl EventEmitter<InputEvent> for TextInput {}
 
 impl TextInput {
+    pub fn set_placeholder(&mut self, placeholder: impl Into<SharedString>) {
+        self.placeholder = placeholder.into();
+    }
+
     pub fn new(text: &str, placeholder: impl Into<SharedString>, cx: &mut Context<Self>) -> Self {
         Self { focus: cx.focus_handle(), text: text.to_string(), cursor: text.len(), placeholder: placeholder.into(), all_selected: !text.is_empty() }
     }
