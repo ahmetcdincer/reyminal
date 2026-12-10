@@ -40,6 +40,8 @@ struct Pos {
 pub enum FileEvent {
     /// Başlık değişti (kaydedilmemiş işareti, yeniden yükleme).
     Changed,
+    /// Başlıktaki kapat düğmesine basıldı.
+    Close,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -1323,7 +1325,22 @@ impl Render for FileView {
             .when(self.read_only, |d| d.child(div().flex_none().text_color(gpui::rgb(0xf59e0b)).child(crate::i18n::t("salt okunur", "read-only", "schreibgeschützt"))))
             .when(self.dirty, |d| d.child(div().flex_none().text_color(t.ui_accent).child(crate::i18n::t("kaydedilmedi · Ctrl+S", "unsaved · Ctrl+S", "nicht gespeichert · Strg+S"))))
             .child(div().flex_none().child(self.status()))
-            .child(div().flex_none().child(if self.crlf { "CRLF" } else { "LF" }));
+            .child(div().flex_none().child(if self.crlf { "CRLF" } else { "LF" }))
+            .child(
+                div()
+                    .id("file-close")
+                    .flex_none()
+                    .size(px(20.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded(px(4.))
+                    .cursor_pointer()
+                    .hover(|s| s.bg(t.ui_hover).text_color(t.ui_text))
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                    .on_click(cx.listener(|_, _, _, cx| cx.emit(FileEvent::Close)))
+                    .child(crate::icons::element(0xE711, 10.)),
+            );
 
         let body = if let Some(problem) = &self.problem {
             div()

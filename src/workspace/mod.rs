@@ -846,9 +846,14 @@ impl Workspace {
         }
     }
 
-    fn on_file_event(&mut self, _: &Entity<FileView>, event: &FileEvent, _: &mut Window, cx: &mut Context<Self>) {
+    fn on_file_event(&mut self, file: &Entity<FileView>, event: &FileEvent, window: &mut Window, cx: &mut Context<Self>) {
         match event {
             FileEvent::Changed => cx.notify(),
+            FileEvent::Close => {
+                if let Some((g, t, id)) = self.find_entity(file.entity_id()) {
+                    self.close_pane(g, t, id, window, cx);
+                }
+            }
         }
     }
 
