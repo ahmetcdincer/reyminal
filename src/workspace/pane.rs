@@ -43,18 +43,20 @@ pub struct Pane {
     pub dir: PathBuf,
     pub branch: Option<SharedString>,
     pub name: Option<SharedString>,
+    /// Terminal çıktısının kayıt kimliği (bkz. `history.rs`); ilk kayıtta verilir.
+    pub history: Option<String>,
 }
 
 impl Pane {
     pub fn terminal(id: u64, dir: PathBuf) -> Self {
         let branch = git::branch(&dir).map(Into::into);
-        Self { id, last: None, attention: false, content: Content::Terminal(None), dir, branch, name: None }
+        Self { id, last: None, attention: false, content: Content::Terminal(None), dir, branch, name: None, history: None }
     }
 
     pub fn file(id: u64, path: PathBuf) -> Self {
         let dir = path.parent().map(Path::to_path_buf).unwrap_or_default();
         let branch = git::branch(&dir).map(Into::into);
-        Self { id, last: None, attention: false, content: Content::File(path, None), dir, branch, name: None }
+        Self { id, last: None, attention: false, content: Content::File(path, None), dir, branch, name: None, history: None }
     }
 
     pub fn term(&self) -> Option<&Entity<TerminalView>> {
@@ -122,7 +124,7 @@ impl Pane {
     fn saved(&self) -> SavedNode {
         let name = self.name.as_ref().map(|n| n.to_string());
         match &self.content {
-            Content::Terminal(_) => SavedNode::Terminal { dir: self.dir.clone(), name },
+            Content::Terminal(_) => SavedNode::Terminal { dir: self.dir.clone(), name, history: self.history.clone() },
             Content::File(path, _) => SavedNode::File { path: path.clone(), name },
         }
     }
@@ -261,9 +263,10 @@ impl Node {
             *next_id
         };
         match saved {
-            SavedNode::Terminal { dir, name } => dir.is_dir().then(|| {
+            SavedNode::Terminal { dir, name, history } => dir.is_dir().then(|| {
                 let mut p = Pane::terminal(id(), dir);
                 p.name = name.map(Into::into);
+                p.history = history;
                 Node::Leaf(p)
             }),
             SavedNode::File { path, name } => path.is_file().then(|| {
@@ -301,6 +304,8 @@ pub enum SavedNode {
         dir: PathBuf,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         name: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        history: Option<String>,
     },
     File {
         path: PathBuf,
@@ -313,6 +318,26 @@ pub enum SavedNode {
         #[serde(default)]
         sizes: Vec<f32>,
     },
+}
+
+impl SavedNode {
+    /// Çıktı kayıt kimliklerini siler (kayıtlı yapılandırmalar başka bölmelerle paylaşmasın).
+    pub fn strip_history(&mut self) {
+        match self {
+            SavedNode::Terminal { history, .. } => *history = None,
+            SavedNode::File { .. } => {}
+            SavedNode::Split { children, .. } => children.iter_mut().for_each(SavedNode::strip_history),
+        }
+    }
+
+    /// Ağaçtaki çıktı kayıt kimlikleri.
+    pub fn history_ids(&self, out: &mut Vec<String>) {
+        match self {
+            SavedNode::Terminal { history: Some(h), .. } => out.push(h.clone()),
+            SavedNode::Split { children, .. } => children.iter().for_each(|c| c.history_ids(out)),
+            _ => {}
+        }
+    }
 }
 
 #[cfg(test)]
@@ -353,7 +378,7 @@ mod tests {
         let saved = SavedNode::Split {
             axis: Axis::Row,
             children: vec![
-                SavedNode::Terminal { dir: PathBuf::from("C:\\"), name: None },
+                SavedNode::Terminal { dir: PathBuf::from("C:\\"), name: None, history: Some("abc-1".into()) },
                 SavedNode::File { path: PathBuf::from("C:\\a.txt"), name: Some("x".into()) },
             ],
             sizes: vec![0.3, 0.7],

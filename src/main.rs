@@ -8,6 +8,7 @@ mod keymap;
 mod boxdraw;
 mod editor;
 mod git;
+mod history;
 mod i18n;
 mod input;
 mod keys;

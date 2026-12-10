@@ -207,13 +207,19 @@ pub struct Backend {
 }
 
 impl Backend {
-    pub fn spawn(working_dir: Option<PathBuf>, command: Option<&str>, settings: &Settings) -> anyhow::Result<Self> {
+    /// `restore`: önceki oturumdan kalan çıktı (ANSI); kabuk başlamadan önce ekrana basılır.
+    pub fn spawn(working_dir: Option<PathBuf>, command: Option<&str>, restore: Option<&[u8]>, settings: &Settings) -> anyhow::Result<Self> {
         let size = TermSize { cols: 100, lines: 30 };
         let (tx, events) = mpsc::unbounded();
         let listener = Listener(tx);
 
         let config = Config { scrolling_history: 10_000, ..Default::default() };
         let term = Arc::new(FairMutex::new(Term::new(config, &size, listener.clone())));
+        if let Some(bytes) = restore {
+            let mut parser: alacritty_terminal::vte::ansi::Processor = Default::default();
+            let mut t = term.lock();
+            parser.advance(&mut *t, bytes);
+        }
 
         let mut env = HashMap::new();
         env.insert("TERM".into(), "xterm-256color".into());
@@ -226,6 +232,8 @@ impl Backend {
             shell: Some(tty::Shell::new(program, args)),
             working_directory: working_dir,
             env,
+            // Önceki çıktı basıldıysa kabuk ekranı temizlemeden onun altından başlasın.
+            inherit_cursor: restore.is_some(),
             ..Default::default()
         };
         let window_size =
@@ -655,6 +663,122 @@ impl TerminalView {
         let start = GridPoint::new(Line(-offset), Column(0));
         let end = GridPoint::new(Line(term.screen_lines() as i32 - 1 - offset), Column(term.columns() - 1));
         self.hits.extend(RegexIter::new(start, end, Direction::Right, &term, regex).take(500));
+    }
+
+    // --- Çıktı kaydı -------------------------------------------------------------
+
+    /// Ekrandaki ve geçmişteki çıktı, renkleriyle (ANSI), son `history::MAX_LINES`
+    /// satır. Komut satırındayken imlecin olduğu (boş komut) satır dahil edilmez; açılışta
+    /// kabuk yeni bir komut satırı yazar. Tam ekran uygulama açıksa `None`.
+    pub fn dump_ansi(&self) -> Option<String> {
+        use alacritty_terminal::vte::ansi::{Color, NamedColor};
+        let term = self.term.lock();
+        if term.mode().contains(TermMode::ALT_SCREEN) {
+            return None;
+        }
+        let grid = term.grid();
+        let cols = grid.columns();
+        let cursor = grid.cursor.point.line;
+        let last = if self.comp.at_prompt { cursor - 1 } else { cursor };
+        let top = grid.topmost_line();
+        if last < top {
+            return Some(String::new());
+        }
+        let mut first = Line((last.0 - crate::history::MAX_LINES as i32 + 1).max(top.0));
+        // Baştaki boş satırları atla.
+        let empty = |l: Line| (0..cols).all(|c| grid[l][Column(c)].c == ' ');
+        while first < last && empty(first) {
+            first += 1;
+        }
+
+        fn sgr_color(out: &mut String, c: Color, fg: bool) {
+            use std::fmt::Write as _;
+            let base = if fg { 30 } else { 40 };
+            match c {
+                Color::Named(n) => {
+                    let i = n as usize;
+                    if i < 8 {
+                        let _ = write!(out, ";{}", base + i);
+                    } else if i < 16 {
+                        let _ = write!(out, ";{}", base + 60 + i - 8);
+                    } else if (NamedColor::DimBlack as usize..=NamedColor::DimWhite as usize).contains(&i) {
+                        let _ = write!(out, ";{}", base + i - NamedColor::DimBlack as usize);
+                    }
+                    // Foreground/Background/Cursor…: varsayılan renk, yazmaya gerek yok.
+                }
+                Color::Indexed(i) => {
+                    let _ = write!(out, ";{};5;{i}", base + 8);
+                }
+                Color::Spec(rgb) => {
+                    let _ = write!(out, ";{};2;{};{};{}", base + 8, rgb.r, rgb.g, rgb.b);
+                }
+            }
+        }
+
+        let mut out = String::new();
+        let mut style: Option<(Color, Color, Flags)> = None;
+        let mask = Flags::BOLD | Flags::ITALIC | Flags::DIM | Flags::INVERSE | Flags::STRIKEOUT | Flags::HIDDEN | Flags::ALL_UNDERLINES;
+        let mut l = first;
+        while l <= last {
+            let row = &grid[l];
+            let wraps = row[Column(cols - 1)].flags.contains(Flags::WRAPLINE);
+            // Satır sonundaki boşluklar (arka planı olmayan) yazılmaz.
+            let mut end = cols;
+            if !wraps {
+                while end > 0 {
+                    let c = &row[Column(end - 1)];
+                    if (c.c == ' ' || c.c == '\0') && c.bg == Color::Named(NamedColor::Background) && !c.flags.contains(Flags::INVERSE) {
+                        end -= 1;
+                    } else {
+                        break;
+                    }
+                }
+            }
+            for col in 0..end {
+                let cell = &row[Column(col)];
+                if cell.flags.contains(Flags::WIDE_CHAR_SPACER) {
+                    continue;
+                }
+                let st = (cell.fg, cell.bg, cell.flags & mask);
+                if style != Some(st) {
+                    out.push_str("\x1b[0");
+                    let f = st.2;
+                    for (flag, code) in [
+                        (Flags::BOLD, ";1"),
+                        (Flags::DIM, ";2"),
+                        (Flags::ITALIC, ";3"),
+                        (Flags::INVERSE, ";7"),
+                        (Flags::HIDDEN, ";8"),
+                        (Flags::STRIKEOUT, ";9"),
+                    ] {
+                        if f.contains(flag) {
+                            out.push_str(code);
+                        }
+                    }
+                    if f.intersects(Flags::ALL_UNDERLINES) {
+                        out.push_str(";4");
+                    }
+                    sgr_color(&mut out, st.0, true);
+                    sgr_color(&mut out, st.1, false);
+                    out.push('m');
+                    style = Some(st);
+                }
+                out.push(if cell.c == '\0' { ' ' } else { cell.c });
+                if let Some(extra) = cell.zerowidth() {
+                    out.extend(extra.iter());
+                }
+            }
+            if !wraps {
+                if style.is_some_and(|s| s.1 != Color::Named(NamedColor::Background) || !s.2.is_empty()) {
+                    out.push_str("\x1b[0m");
+                    style = None;
+                }
+                out.push_str("\r\n");
+            }
+            l += 1;
+        }
+        out.push_str("\x1b[0m");
+        Some(out)
     }
 
     // --- Yol tamamlama ----------------------------------------------------------

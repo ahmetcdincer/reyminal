@@ -280,7 +280,7 @@ impl Tab {
     }
 
     fn from_saved(s: SavedTab, next_id: &mut u64) -> Option<Self> {
-        let layout = s.layout.unwrap_or(SavedNode::Terminal { dir: s.dir, name: None });
+        let layout = s.layout.unwrap_or(SavedNode::Terminal { dir: s.dir, name: None, history: None });
         let root = Node::restore(layout, next_id)?;
         let leaves = root.leaves();
         let focused = leaves.get(s.focused).or(leaves.first()).map(|p| p.id)?;
@@ -570,6 +570,16 @@ impl Workspace {
             .and_then(|t| toml::from_str(&t).ok())
             .unwrap_or_default();
         let mut next_pane = 0;
+        // Hiçbir bölmeye ait olmayan eski çıktı kayıtlarını arka planda temizle.
+        let mut keep = Vec::new();
+        for g in &saved.groups {
+            for t in &g.tabs {
+                if let Some(l) = &t.layout {
+                    l.history_ids(&mut keep);
+                }
+            }
+        }
+        std::thread::spawn(move || crate::history::cleanup(&keep.into_iter().collect()));
         let groups: Vec<Group> = saved.groups.into_iter().filter_map(|g| Group::from_saved(g, &mut next_pane)).collect();
         let active = saved.active_group.min(groups.len().saturating_sub(1));
 
@@ -628,6 +638,13 @@ impl Workspace {
         })
         .detach();
 
+        // Kapat düğmesi / Alt+F4: pencere kapanmadan önce terminal çıktıları kaydedilir.
+        let ws = cx.entity().downgrade();
+        window.on_window_should_close(cx, move |_, cx| {
+            let _ = ws.update(cx, |this, cx| this.save_all_history(cx));
+            true
+        });
+
         if initial_dir.is_some() || command.is_some() || this.groups.is_empty() {
             this.new_group(initial_dir, command.as_deref(), window, cx);
         } else {
@@ -650,6 +667,39 @@ impl Workspace {
             }
             let _ = std::fs::write(path, text);
         }
+    }
+
+    /// Bir terminal bölmesinin çıktısını kaydeder (dosyaya yazma arka planda).
+    fn save_history(&mut self, g: usize, t: usize, id: u64, cx: &mut Context<Self>) {
+        let Some(pane) = self.tab_mut(g, t).and_then(|tab| tab.root.find_mut(id)) else { return };
+        let Some(term) = pane.term().cloned() else { return };
+        let Some(text) = term.read(cx).dump_ansi() else { return };
+        let new = pane.history.is_none();
+        let hid = pane.history.get_or_insert_with(crate::history::new_id).clone();
+        if new {
+            self.save();
+        }
+        cx.background_spawn(async move { crate::history::store(&hid, &text) }).detach();
+    }
+
+    /// Pencere kapanırken: açık bütün terminallerin çıktısını hemen kaydeder.
+    fn save_all_history(&mut self, cx: &mut Context<Self>) {
+        let mut jobs = Vec::new();
+        for group in &mut self.groups {
+            for tab in &mut group.tabs {
+                let ids: Vec<u64> = tab.panes().iter().filter(|p| p.term().is_some()).map(|p| p.id).collect();
+                for id in ids {
+                    let Some(pane) = tab.root.find_mut(id) else { continue };
+                    let Some(text) = pane.term().and_then(|term| term.read(cx).dump_ansi()) else { continue };
+                    let hid = pane.history.get_or_insert_with(crate::history::new_id).clone();
+                    jobs.push((hid, text));
+                }
+            }
+        }
+        for (hid, text) in jobs {
+            crate::history::store(&hid, &text);
+        }
+        self.save();
     }
 
     fn alloc_id(&mut self) -> u64 {
@@ -710,7 +760,13 @@ impl Workspace {
         let Some(pane) = self.tab(g, t).and_then(|tab| tab.root.find(id)) else { return };
         match &pane.content {
             Content::Terminal(None) => {
-                let backend = match Backend::spawn(Some(pane.dir.clone()), command, cx.global::<Settings>()) {
+                // Önceki oturumun çıktısı (varsa) kabuktan önce ekrana basılır.
+                let restore = pane.history.as_deref().and_then(|h| {
+                    let mut bytes = crate::history::load(h)?;
+                    bytes.extend_from_slice(crate::history::separator(crate::history::modified(h)).as_bytes());
+                    Some(bytes)
+                });
+                let backend = match Backend::spawn(Some(pane.dir.clone()), command, restore.as_deref(), cx.global::<Settings>()) {
                     Ok(b) => b,
                     Err(e) => {
                         self.spawn_error = Some(format!("{}: {e}", i18n::t("Kabuk başlatılamadı", "Could not start shell", "Shell konnte nicht gestartet werden")).into());
@@ -760,6 +816,9 @@ impl Workspace {
                     pane.dir = dir.clone();
                     self.save();
                 }
+                // Komut bitti: çıktıyı kaydet (Claude Code'dan çıkınca kalan "şununla devam
+                // et" satırı gibi şeyler kapanıştan sonra da görünsün).
+                self.save_history(g, t, id, cx);
                 cx.notify();
             }
             TerminalEvent::OpenFile(path, line) => self.open_file(path.clone(), *line, window, cx),
@@ -1594,7 +1653,13 @@ impl Workspace {
                         .map(|c| if c.is_alphanumeric() || c == '-' || c == '_' || c == ' ' { c } else { '_' })
                         .collect();
                     let _ = std::fs::create_dir_all(&dir);
-                    let ok = toml::to_string(&group.saved())
+                    let mut saved = group.saved();
+                    for tab in &mut saved.tabs {
+                        if let Some(l) = &mut tab.layout {
+                            l.strip_history();
+                        }
+                    }
+                    let ok = toml::to_string(&saved)
                         .ok()
                         .and_then(|text| std::fs::write(dir.join(format!("{name}.toml")), text).ok())
                         .is_some();

@@ -31,3 +31,5 @@ strip = true
 # GPUI'nin yamalı kopyası: boştayken vsync döngüsü uyur (bkz. vendor/gpui/REYMINAL.md).
 [patch.crates-io]
 gpui = { path = "vendor/gpui" }
+# Yamalı kopya: ConPTY imleç devralma (bkz. vendor/alacritty_terminal/REYMINAL.md).
+alacritty_terminal = { path = "vendor/alacritty_terminal" }

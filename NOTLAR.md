@@ -286,6 +286,21 @@ major.minor Cargo.toml'dan, yama numarası önceki etiketlerden artar. Elle `vX.
 `ci.yml`: PR ve diğer dallarda clippy + test. README görselleri `docs/screenshots/{en,tr}`
 (ayrı `APPDATA` ile açılan deneme ortamında alındı).
 
+### Terminal çıktısı kalıcı (önceki oturum)
+Her terminal bölmesinin çıktısı renkleriyle `%APPDATA%\reyminal\history\<kimlik>.ans`'e yazılır
+(son 3000 satır): her komut bittiğinde (OSC 9;9 komut satırı bildirimi) ve pencere kapanırken
+(`on_window_should_close`). Kimlik `workspace.toml`'da bölmenin yanında durur. Sekme açılınca
+kayıt kabuktan önce ekrana basılır, altına "── önceki oturum · tarih ──" çizgisi gelir.
+ConPTY normalde açılışta ekranı temizlediği için `alacritty_terminal` yamalandı
+(`vendor/alacritty_terminal/REYMINAL.md`): `PSEUDOCONSOLE_INHERIT_CURSOR` ile kabuk imlecin
+olduğu yerden başlar. Tam ekran uygulama (vim) açıksa o an kayıt yapılmaz. Kayıtlı
+yapılandırmalar kimlik taşımaz; hiçbir bölmeye ait olmayan kayıtlar açılışta silinir.
+
+### Yol tamamlama
+`cd D:/` gibi yazarken imlecin altında klasör/dosya listesi (`src/complete.rs`). Tab kabul,
+↑/↓ seç (seçildiyse Enter da kabul), Esc kapat. Komut satırı ekrandan okunur: kabuk yeni komut
+satırı bildirince satırın başı ilk tuşta kaydedilir. Gizli/sistem öğeleri ad yazılınca çıkar.
+
 ### Logo
 `assets/` içinde: `icon.png` (terminal işareti), `logo.png` (işaret + yazı, başlık çubuğu),
 `reyminal.ico` (exe ve görev çubuğu simgesi, `build.rs` ile exe'ye gömülür). Kaynak görsel:

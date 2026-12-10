@@ -60,6 +60,8 @@ değişikliği bildirdiğinde.
   çözer.
 - **Diller** — Türkçe, English, Deutsch. Windows diline göre kendisi seçer (bilinmeyen dillerde
   İngilizce); *Ayarlar → Genel*'den değiştirilir.
+- **Yol tamamlama** — `cd D:/` yazınca imlecin altında klasörler listelenir; Tab tamamlar, ↑/↓ seçer.
+- **Çıktı kalıcı** — her sekmenin çıktısı renkleriyle, Reyminal yeniden açılınca geri gelir; `claude --resume …` gibi satırlar ekranda kalır.
 - **Yoklamasız git dalı** — komut satırı çizilirken `.git/HEAD`'den okunur, ayrı işlem açılmaz.
 
 <table>

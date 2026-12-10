@@ -58,6 +58,8 @@ happens — shell output, a key press, a file change reported by the OS.
   for you.
 - **Languages** — English, Türkçe, Deutsch. Picks your Windows language automatically
   (unknown languages fall back to English); change it under *Settings → General*.
+- **Path completion** — type `cd D:/` and a list of folders opens under the cursor; Tab completes, ↑/↓ selects.
+- **Output survives restarts** — each tab's output (with colors) comes back when you reopen Reyminal, so commands like `claude --resume …` stay on screen.
 - **Git branch without polling** — read from `.git/HEAD` when the prompt is drawn, no extra processes.
 
 <table>
