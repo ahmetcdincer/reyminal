@@ -26,6 +26,8 @@ image = "0.25"
 gpui = { version = "0.2.2", default-features = false, features = ["wayland", "x11", "font-kit"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
+# macOS'ta notify'ın FSEvents arka ucu özelliksiz derlenmiyor.
+notify = { version = "8", default-features = false, features = ["macos_fsevent"] }
 gpui = { version = "0.2.2", default-features = false, features = ["font-kit", "runtime_shaders"] }
 
 [build-dependencies]

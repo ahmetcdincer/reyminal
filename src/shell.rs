@@ -32,6 +32,7 @@ pub enum ShellEvent {
 /// Komut bitince ayrıca kendi bildirimimiz gider: `ESC ] 6973;çıkış;ms;base64(komut) ESC \`.
 /// Komutun başladığını yakalamaya gerek yok: PowerShell geçmişi başlangıç ve bitiş
 /// zamanını zaten tutuyor.
+#[cfg_attr(not(windows), allow(dead_code))]
 const PROMPT_HOOK: &str = r#"
 $global:__ReyminalPrompt = $function:prompt
 $global:__ReyminalLastId = -1
@@ -217,6 +218,7 @@ if [ -n "$REYMINAL_RUN" ]; then __reyminal_run="$REYMINAL_RUN"; unset REYMINAL_R
     }
 }
 
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn is_powershell(program: &str) -> bool {
     let file = program.rsplit(['\\', '/']).next().unwrap_or(program).to_ascii_lowercase();
     matches!(file.as_str(), "powershell.exe" | "powershell" | "pwsh.exe" | "pwsh")
@@ -224,6 +226,7 @@ pub fn is_powershell(program: &str) -> bool {
 
 /// PowerShell argümanları: entegrasyon betiği (+ varsa kullanıcının `-e` komutu),
 /// tırnak sorunları yaşanmasın diye -EncodedCommand (UTF-16LE + base64) ile verilir.
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn powershell_args(command: Option<&str>) -> Vec<String> {
     let mut script = PROMPT_HOOK.to_string();
     if let Some(cmd) = command {

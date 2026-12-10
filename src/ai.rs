@@ -94,6 +94,7 @@ Terminalausgabe:\n```\n{output}\n```",
 }
 
 fn base_command(fallback: bool) -> Command {
+    #[cfg_attr(not(windows), allow(unused_mut))]
     let mut cmd = if fallback && cfg!(windows) {
         // npm kurulumu: claude.cmd, ancak cmd üzerinden çalışır.
         let mut c = Command::new("cmd");
