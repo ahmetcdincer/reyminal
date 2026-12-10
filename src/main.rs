@@ -7,6 +7,7 @@ mod keymap;
 mod boxdraw;
 mod editor;
 mod git;
+mod i18n;
 mod input;
 mod keys;
 mod settings;

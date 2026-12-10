@@ -530,9 +530,27 @@ impl Workspace {
             .map(|(label, id)| (SharedString::from(label), s.ai_model == id, Action::SetConfig("ai", "model", quoted(id))))
             .collect();
 
+        use crate::i18n::{Lang, LangPref, t as tr};
+        let sys = match crate::i18n::system_lang() {
+            Lang::Tr => "Türkçe",
+            Lang::En => "English",
+            Lang::De => "Deutsch",
+        };
+        let mut langs: Vec<(SharedString, bool, Action)> = vec![(
+            format!("{} ({sys})", tr("Otomatik", "Automatic", "Automatisch")).into(),
+            s.language == LangPref::Auto,
+            Action::SetConfig("general", "language", quoted("auto")),
+        )];
+        for (label, lang) in [("Türkçe", Lang::Tr), ("English", Lang::En), ("Deutsch", Lang::De)] {
+            let pref = LangPref::Fixed(lang);
+            langs.push((label.into(), s.language == pref, Action::SetConfig("general", "language", quoted(pref.to_config()))));
+        }
+
         div()
             .flex()
             .flex_col()
+            .child(section("Dil", t))
+            .child(row("Arayüz dili", "Otomatik: Windows diline göre; bilinmeyen dillerde İngilizce", choice("language", langs, t, cx), t))
             .child(section("Kabuk", t))
             .child(row("Varsayılan kabuk", "Yeni açılan terminallerde geçerli", choice("shell", shells, t, cx), t))
             .child(section("AI asistan", t))

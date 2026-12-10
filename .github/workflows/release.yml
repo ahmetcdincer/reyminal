@@ -1,0 +1,106 @@
+# Release: main'e her push'ta otomatik sürüm.
+#
+# Sürüm numarası: Cargo.toml'daki "major.minor" + otomatik artan yama numarası
+# (v0.1.0, v0.1.1, v0.1.2 …). Büyük sürüm için Cargo.toml'da version'ı değiştir
+# (ör. 0.2.0 → sonraki release v0.2.0 olur) ya da elle etiket at:
+#   git tag v1.0.0 && git push origin v1.0.0
+# Yalnızca belge (*.md, docs/) değişen push'lar release çıkarmaz.
+name: Release
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+    paths-ignore: ["**.md", "docs/**", "LICENSE", ".github/workflows/ci.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # önceki etiketler (sürüm numarası ve notlar için)
+
+      - name: Sürüm numarası
+        id: version
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_REF_TYPE -eq "tag") {
+            $tag = $env:GITHUB_REF_NAME
+          } else {
+            $base = (Select-String -Path Cargo.toml -Pattern '^version = "(\d+)\.(\d+)\.(\d+)"').Matches[0].Groups
+            $major = $base[1].Value; $minor = $base[2].Value; $patch0 = [int]$base[3].Value
+            $patches = @(git tag --list "v$major.$minor.*" | ForEach-Object {
+              if ($_ -match "^v$major\.$minor\.(\d+)$") { [int]$Matches[1] }
+            })
+            $next = if ($patches.Count) { [Math]::Max(($patches | Measure-Object -Maximum).Maximum + 1, $patch0) } else { $patch0 }
+            $tag = "v$major.$minor.$next"
+          }
+          $ver = $tag.TrimStart("v")
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+          "version=$ver" >> $env:GITHUB_OUTPUT
+          Write-Host "Sürüm: $tag"
+
+      - name: Cargo.toml sürümünü ayarla
+        shell: pwsh
+        run: |
+          $v = "${{ steps.version.outputs.version }}"
+          $lines = Get-Content Cargo.toml
+          $i = [Array]::FindIndex($lines, [Predicate[string]]{ param($l) $l -match '^version = ' })
+          $lines[$i] = "version = `"$v`""
+          Set-Content Cargo.toml $lines -Encoding utf8NoBOM
+
+      - run: rustup show
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Clippy
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Test
+        run: cargo test
+
+      - name: Derle (release)
+        run: cargo build --release
+
+      - name: Paketle
+        shell: pwsh
+        run: |
+          $tag = "${{ steps.version.outputs.tag }}"
+          $name = "reyminal-$tag-windows-x64"
+          New-Item -ItemType Directory -Force "dist/$name" | Out-Null
+          Copy-Item target/release/reyminal.exe, LICENSE, README.md, README.tr.md "dist/$name/" -ErrorAction SilentlyContinue
+          Copy-Item assets/fonts/HACK-LICENSE.md "dist/$name/"
+          Compress-Archive -Path "dist/$name/*" -DestinationPath "dist/$name.zip" -Force
+          Copy-Item target/release/reyminal.exe "dist/$name.exe"
+          Remove-Item -Recurse "dist/$name"
+          Get-ChildItem dist -File | ForEach-Object {
+            $h = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
+            "$h  $($_.Name)"
+          } | Out-File -Encoding ascii dist/SHA256SUMS.txt
+          Get-Content dist/SHA256SUMS.txt
+
+      - name: GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "${{ steps.version.outputs.tag }}"
+          $files = Get-ChildItem dist -File | ForEach-Object { $_.FullName }
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag @files --clobber
+          } else {
+            gh release create $tag @files --title "Reyminal $tag" --generate-notes --target $env:GITHUB_SHA
+          }
+          exit 0

@@ -24,6 +24,10 @@ use crate::theme::Theme;
 const DEFAULT_CONFIG: &str = r##"# Reyminal ayarları — kaydettiğin anda uygulanır.
 # Çoğunu başlık çubuğundaki ⚙ Ayarlar ekranından da değiştirebilirsin.
 
+[general]
+# Arayüz dili: "auto" (Windows diline göre), "tr", "en", "de"
+language = "auto"
+
 [appearance]
 # "dark", "light" ya da "system" (Windows'un açık/koyu ayarını izler)
 theme = "dark"
@@ -173,6 +177,7 @@ impl Weight {
 #[derive(Deserialize, Default)]
 #[serde(default)]
 struct ConfigFile {
+    general: GeneralConfig,
     appearance: AppearanceConfig,
     font: FontConfig,
     cursor: CursorConfig,
@@ -183,6 +188,12 @@ struct ConfigFile {
     ai: AiConfig,
     colors: HashMap<String, String>,
     keys: HashMap<String, String>,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct GeneralConfig {
+    language: String,
 }
 
 #[derive(Deserialize)]
@@ -271,6 +282,8 @@ impl Default for AiConfig {
 
 #[derive(Clone)]
 pub struct Settings {
+    /// Arayüz dili tercihi ("auto" ya da sabit dil); geçerli dil `i18n::lang()`.
+    pub language: crate::i18n::LangPref,
     pub theme: Arc<Theme>,
     pub keymap: Arc<crate::keymap::Keymap>,
     pub theme_mode: ThemeMode,
@@ -352,8 +365,14 @@ impl Settings {
         }
         let opacity = (file.appearance.opacity / 100.).clamp(0.3, 1.);
         theme.set_opacity(opacity);
+        let language = crate::i18n::LangPref::parse(&file.general.language).unwrap_or_else(|| {
+            errors.push(format!("language = \"{}\": auto / tr / en / de", file.general.language));
+            crate::i18n::LangPref::Auto
+        });
+        crate::i18n::set_lang(language.resolve());
         let keymap = Arc::new(crate::keymap::Keymap::new(&file.keys, &mut errors));
         Self {
+            language,
             keymap,
             theme: Arc::new(theme),
             theme_mode: file.appearance.theme,
