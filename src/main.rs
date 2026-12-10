@@ -3,6 +3,7 @@
 
 mod ai;
 mod clipimage;
+mod complete;
 mod keymap;
 mod boxdraw;
 mod editor;

@@ -31,6 +31,7 @@ use gpui::{
 };
 
 use crate::{
+    complete::{Completion, Entry},
     input::{InputEvent, TextInput},
     keys,
     settings::Settings,
@@ -69,6 +70,8 @@ impl Dimensions for TermSize {
 
 #[derive(Clone, Copy)]
 struct Layout {
+    /// Terminal öğesinin tamamı (açılır liste konumu için).
+    area: Bounds<Pixels>,
     origin: Point<Pixels>,
     cell_w: Pixels,
     line_h: Pixels,
@@ -110,8 +113,30 @@ pub struct TerminalView {
     blink_running: bool,
     /// Ekranda görünen arama eşleşmeleri (yalnızca arama açıkken, çizimden önce bulunur).
     hits: Vec<Match>,
+    /// Yol tamamlama (bkz. `complete.rs`).
+    comp: CompState,
     _tasks: Vec<Task<()>>,
     _subs: Vec<Subscription>,
+}
+
+/// Komut satırında yol tamamlama durumu.
+#[derive(Default)]
+struct CompState {
+    /// Komut satırının başı: komut satırı çizildikten sonra o satırda imleçten önceki
+    /// metin. Kabuk yeni komut satırı bildirince `pending` olur; kullanıcı ilk tuşa
+    /// bastığında (komut satırı o ana kadar çizilmiş olur) okunur.
+    prompt: Option<(String, usize)>,
+    pending: bool,
+    /// Kabuk komut satırında mı (Enter'dan sonra bir sonraki komut satırına kadar değil).
+    at_prompt: bool,
+    current: Option<Completion>,
+    selected: usize,
+    /// Kullanıcı ok tuşlarıyla seçim yaptı mı (o zaman Enter de kabul eder).
+    navigated: bool,
+    /// Esc ile kapatıldığı andaki satır; satır değişene kadar liste açılmaz.
+    dismissed: Option<String>,
+    /// Son okunan klasör (bir komut satırı boyunca geçerli).
+    cache: Option<(PathBuf, Vec<Entry>)>,
 }
 
 /// Terminal içinde arama (Ctrl+Shift+F). Geçmişin tamamında, alacritty'nin regex
@@ -223,6 +248,9 @@ impl TerminalView {
                 let alive = this
                     .update(cx, |view, cx| match ev {
                         ShellEvent::Cwd(dir) => {
+                            view.comp.pending = true;
+                            view.comp.at_prompt = true;
+                            view.comp.cache = None;
                             view.cwd = Some(dir.clone());
                             cx.emit(TerminalEvent::Prompt(dir));
                         }
@@ -277,6 +305,7 @@ impl TerminalView {
             blink_on: true,
             blink_running: false,
             hits: Vec::new(),
+            comp: CompState::default(),
             cwd: None,
             _tasks: vec![pump, shell_pump],
             _subs: subs,
@@ -318,6 +347,8 @@ impl TerminalView {
 
     /// Bir komutu kullanıcı yazmış gibi çalıştırır (hızlı işlemler için).
     pub fn run_command(&mut self, command: &str, cx: &mut Context<Self>) {
+        self.comp.at_prompt = false;
+        self.comp.current = None;
         let mut bytes = command.as_bytes().to_vec();
         bytes.push(0x0d);
         self.input(bytes, cx);
@@ -355,6 +386,9 @@ impl TerminalView {
     /// Kullanıcı girdisi: geçmişe kaydırılmışsa en alta döner, seçimi temizler.
     fn input(&mut self, bytes: Vec<u8>, cx: &mut Context<Self>) {
         self.blink_on = true;
+        if self.comp.pending {
+            self.record_prompt();
+        }
         {
             let mut term = self.term.lock();
             if term.grid().display_offset() != 0 {
@@ -416,7 +450,7 @@ impl TerminalView {
 
         let cols = (((bounds.size.width - pad * 2.) / cell_w).floor() as usize).max(2);
         let lines = (((bounds.size.height - pad * 2.) / line_h).floor() as usize).max(1);
-        let layout = Layout { origin: bounds.origin + point(pad, pad), cell_w, line_h, font_size };
+        let layout = Layout { area: bounds, origin: bounds.origin + point(pad, pad), cell_w, line_h, font_size };
         self.layout = Some(layout);
 
         let new_size = TermSize { cols, lines };
@@ -623,6 +657,235 @@ impl TerminalView {
         self.hits.extend(RegexIter::new(start, end, Direction::Right, &term, regex).take(500));
     }
 
+    // --- Yol tamamlama ----------------------------------------------------------
+
+    /// Bir satırın `from..to` sütunlarındaki metin (geniş karakter boşlukları atlanır).
+    fn row_text(term: &Term<Listener>, line: Line, from: usize, to: usize) -> String {
+        let row = &term.grid()[line];
+        (from..to.min(term.columns()))
+            .map(|c| &row[Column(c)])
+            .filter(|cell| !cell.flags.contains(Flags::WIDE_CHAR_SPACER))
+            .map(|cell| cell.c)
+            .collect()
+    }
+
+    /// Komut satırının başını kaydeder: imlecin bulunduğu satırda imleçten önceki metin.
+    fn record_prompt(&mut self) {
+        let term = self.term.lock();
+        if term.mode().contains(TermMode::ALT_SCREEN) {
+            return;
+        }
+        let p = term.grid().cursor.point;
+        let text = Self::row_text(&term, p.line, 0, p.column.0);
+        drop(term);
+        self.comp.pending = false;
+        self.comp.prompt = (!text.trim().is_empty()).then_some((text, p.column.0));
+    }
+
+    /// Komut satırında yazılmış, imleçten önceki metin (komut satırı bulunamazsa `None`).
+    fn command_line(&self) -> Option<String> {
+        if !self.comp.at_prompt || self.comp.pending {
+            return None;
+        }
+        let (prompt, col) = self.comp.prompt.as_ref()?;
+        let term = self.term.lock();
+        if term.mode().contains(TermMode::ALT_SCREEN) {
+            return None;
+        }
+        let cursor = term.grid().cursor.point;
+        let top = term.grid().topmost_line();
+        // Uzun komutlar alt satırlara taşar: komut satırının başını yukarı doğru ara.
+        let mut line = cursor.line;
+        let start = loop {
+            if Self::row_text(&term, line, 0, *col) == *prompt {
+                break line;
+            }
+            if line <= top || cursor.line.0 - line.0 >= 20 {
+                return None;
+            }
+            line -= 1;
+        };
+        let mut out = String::new();
+        let mut l = start;
+        while l <= cursor.line {
+            let from = if l == start { *col } else { 0 };
+            let to = if l == cursor.line { cursor.column.0 } else { term.columns() };
+            out.push_str(&Self::row_text(&term, l, from, to));
+            l += 1;
+        }
+        Some(out)
+    }
+
+    /// Önerileri yeniler (çizimden önce; yalnızca komut satırındayken iş yapar).
+    fn refresh_completion(&mut self, window: &Window) {
+        let line = if self.focus.is_focused(window) && self.find.is_none() { self.command_line() } else { None };
+        let Some(line) = line else {
+            self.comp.current = None;
+            return;
+        };
+        if self.comp.dismissed.as_deref() == Some(line.as_str()) {
+            self.comp.current = None;
+            return;
+        }
+        self.comp.dismissed = None;
+        let Some(cwd) = self.cwd.clone() else { return };
+        let home = std::env::var_os("USERPROFILE").map(PathBuf::from);
+        let cache = &mut self.comp.cache;
+        let next = crate::complete::complete(&line, &cwd, home.as_deref(), &mut |dir| {
+            if let Some((d, entries)) = cache.as_ref()
+                && d == dir
+            {
+                return Some(entries.clone());
+            }
+            let entries = crate::complete::read_dir(dir)?;
+            *cache = Some((dir.to_path_buf(), entries.clone()));
+            Some(entries)
+        });
+        let same = matches!((&self.comp.current, &next), (Some(a), Some(b)) if a.dir == b.dir && a.prefix == b.prefix);
+        if !same {
+            self.comp.selected = 0;
+            self.comp.navigated = false;
+        }
+        self.comp.current = next;
+    }
+
+    /// Liste açıkken tuşlar: Tab kabul eder, ↑/↓ seçer, Esc kapatır; ok tuşlarıyla
+    /// seçim yapıldıysa Enter de kabul eder. İşlenmeyen tuşlar kabuğa gider.
+    fn comp_key(&mut self, key: &str, shift: bool, other_mods: bool, cx: &mut Context<Self>) -> bool {
+        let Some(c) = &self.comp.current else { return false };
+        if other_mods {
+            return false;
+        }
+        let n = c.entries.len();
+        match key {
+            "tab" if !shift => self.accept_completion(self.comp.selected, cx),
+            "tab" | "up" => {
+                self.comp.selected = (self.comp.selected + n - 1) % n;
+                self.comp.navigated = true;
+                cx.notify();
+            }
+            "down" => {
+                self.comp.selected = (self.comp.selected + 1) % n;
+                self.comp.navigated = true;
+                cx.notify();
+            }
+            "enter" if !shift && self.comp.navigated => self.accept_completion(self.comp.selected, cx),
+            "escape" => {
+                self.comp.dismissed = self.command_line();
+                self.comp.current = None;
+                cx.notify();
+            }
+            _ => return false,
+        }
+        true
+    }
+
+    /// Seçilen öğeyi yazar: imleçteki kelimeyi silip yerine tam yolu koyar.
+    fn accept_completion(&mut self, index: usize, cx: &mut Context<Self>) {
+        let Some(c) = self.comp.current.take() else { return };
+        let Some(entry) = c.entries.get(index) else { return };
+        let mut bytes = vec![0x7f; c.token.chars().count()];
+        bytes.extend_from_slice(c.replacement(entry).as_bytes());
+        self.comp.selected = 0;
+        self.comp.navigated = false;
+        self.input(bytes, cx);
+    }
+
+    fn completion_popup(&self, cx: &mut Context<Self>) -> Option<gpui::AnyElement> {
+        let c = self.comp.current.as_ref()?;
+        let l = self.layout?;
+        let cursor = self.cursor_bounds()?;
+        let t = cx.global::<Settings>().theme.clone();
+        const ROW_H: f32 = 26.;
+        const VISIBLE: usize = 8;
+        const WIDTH: f32 = 340.;
+        let n = c.entries.len();
+        let shown = n.min(VISIBLE);
+        let first = self.comp.selected.saturating_sub(VISIBLE - 1).min(n - shown);
+        let height = shown as f32 * ROW_H + 30.;
+        let area = l.area;
+        let rel_x = (cursor.origin.x - area.origin.x - px(c.prefix.chars().count() as f32 * f32::from(l.cell_w)))
+            .min(area.size.width - px(WIDTH + 8.))
+            .max(px(4.));
+        let below = cursor.origin.y - area.origin.y + l.line_h + px(2.);
+        let rel_y = if below + px(height) > area.size.height {
+            (cursor.origin.y - area.origin.y - px(height + 2.)).max(px(0.))
+        } else {
+            below
+        };
+        let hint = crate::i18n::t("Tab: tamamla · ↑↓ seç · Esc", "Tab: complete · ↑↓ select · Esc", "Tab: vervollständigen · ↑↓ · Esc");
+        let rows = c.entries[first..first + shown].iter().enumerate().map(|(i, e)| {
+            let index = first + i;
+            let active = index == self.comp.selected;
+            let cut = e.name.char_indices().nth(c.prefix.chars().count()).map_or(e.name.len(), |(b, _)| b);
+            let (matched, rest) = e.name.split_at(cut);
+            div()
+                .id(("comp", index))
+                .h(px(ROW_H))
+                .px(px(8.))
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .rounded(px(5.))
+                .cursor_pointer()
+                .when(active, |d| d.bg(t.ui_accent.opacity(0.14)))
+                .when(!active, |d| d.hover(|s| s.bg(t.ui_hover)))
+                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .on_click(cx.listener(move |this, _, _, cx| this.accept_completion(index, cx)))
+                .child(
+                    div()
+                        .flex_none()
+                        .font_family("Segoe Fluent Icons")
+                        .text_size(px(13.))
+                        .text_color(if e.is_dir { t.ui_accent } else { t.ui_muted })
+                        .child(char::from_u32(if e.is_dir { 0xE8B7 } else { 0xE8A5 }).unwrap_or(' ').to_string()),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .overflow_hidden()
+                        .whitespace_nowrap()
+                        .text_ellipsis()
+                        .flex()
+                        .child(div().text_color(t.ui_text).font_weight(FontWeight::SEMIBOLD).child(matched.to_string()))
+                        .child(div().text_color(t.ui_text).child(if e.is_dir { format!("{rest}{}", c.sep) } else { rest.to_string() })),
+                )
+        });
+        Some(
+            div()
+                .absolute()
+                .left(rel_x)
+                .top(rel_y)
+                .w(px(WIDTH))
+                .p(px(4.))
+                .flex()
+                .flex_col()
+                .rounded(px(8.))
+                .bg(t.ui_menu)
+                .border_1()
+                .border_color(t.ui_border)
+                .shadow_lg()
+                .text_size(px(12.5))
+                .font_family("Segoe UI")
+                .cursor(CursorStyle::Arrow)
+                .children(rows)
+                .child(
+                    div()
+                        .h(px(22.))
+                        .px(px(8.))
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .text_size(px(10.5))
+                        .text_color(t.ui_muted)
+                        .child(hint)
+                        .child(format!("{}/{}", self.comp.selected + 1, n)),
+                )
+                .into_any_element(),
+        )
+    }
+
     // --- Olaylar ---------------------------------------------------------------
 
     fn on_key_down(&mut self, ev: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
@@ -631,6 +894,15 @@ impl TerminalView {
         let key = ks.key.to_ascii_lowercase();
         let ctrl_only = m.control && !m.alt && !m.shift;
         let ctrl_shift = m.control && m.shift && !m.alt;
+
+        if self.comp_key(&key, m.shift, m.control || m.alt || m.platform, cx) {
+            cx.stop_propagation();
+            return;
+        }
+        if (key == "enter" && !m.shift && !m.alt) || (key == "c" && ctrl_only) {
+            self.comp.at_prompt = false;
+            self.comp.current = None;
+        }
 
         let handled = match key.as_str() {
             // Ctrl+Shift+C her zaman kopyalar; Ctrl+C yalnızca seçim varsa kopyalar,
@@ -1161,6 +1433,8 @@ impl Render for TerminalView {
         let paint_view = view.clone();
         let focus = self.focus.clone();
         self.ensure_blink(window, cx);
+        self.refresh_completion(window);
+        let popup = self.completion_popup(cx);
 
         let find_bar = self.find.as_ref().map(|f| {
             let t = &cx.global::<Settings>().theme;
@@ -1273,6 +1547,7 @@ impl Render for TerminalView {
                 .size_full(),
             )
             .children(find_bar)
+            .children(popup)
     }
 }
 
