@@ -27,9 +27,9 @@ happens — shell output, a key press, a file change reported by the OS.
 | | |
 |---|---|
 | **Idle CPU** | 0 ms — no timers, no polling; redraws only on output or input |
-| **Memory** | ~55 MB with one shell, ~70 MB with several |
+| **Memory** | ~55 MB with one shell, ~70 MB with several (measured on Windows) |
 | **Startup** | window in ~0.7 s |
-| **Binary** | a single `.exe`, fonts and icon embedded, no installer |
+| **Binary** | a single file (`.exe` on Windows, `Reyminal.app` on macOS, one binary on Linux), fonts and icons embedded |
 
 ## Features
 
@@ -51,14 +51,14 @@ happens — shell output, a key press, a file change reported by the OS.
 - **Search the scrollback** (`Ctrl+Shift+F`), clickable links, mouse reporting, truecolor, CJK and
   emoji, box-drawing characters drawn pixel-perfect.
 - **Command status** — ✓/✗ and duration after each command; a long command finishing in the
-  background marks its tab and flashes the taskbar.
-- **Settings screen** — themes (dark/light/follow Windows), accent color, transparency and blur,
+  background marks its tab (and flashes the taskbar on Windows).
+- **Settings screen** — themes (dark/light/follow the system), accent color, transparency and blur,
   font, ligatures, cursor, pane dimming, and **UI zoom** for the whole window (`Ctrl+wheel`).
 - **Customizable keyboard shortcuts** — click a shortcut, press new keys; conflicts are resolved
   for you.
-- **Languages** — English, Türkçe, Deutsch. Picks your Windows language automatically
+- **Languages** — English, Türkçe, Deutsch. Picks your system language automatically
   (unknown languages fall back to English); change it under *Settings → General*.
-- **Path completion** — type `cd D:/` and a list of folders opens under the cursor; Tab completes, ↑/↓ selects.
+- **Path completion** — type `cd D:/` (or `cd ~/` on macOS/Linux) and a list of folders opens under the cursor; Tab completes, ↑/↓ selects.
 - **Output survives restarts** — each tab's output (with colors) comes back when you reopen Reyminal, so commands like `claude --resume …` stay on screen.
 - **Git branch without polling** — read from `.git/HEAD` when the prompt is drawn, no extra processes.
 
@@ -99,7 +99,8 @@ Opens `folder` as a group (or the last session), and optionally runs a command i
 
 ## Keyboard shortcuts
 
-All of these can be changed in *Settings → Keyboard shortcuts*.
+All of these can be changed in *Settings → Keyboard shortcuts*. On macOS the defaults use `Cmd`
+where the table says `Ctrl` (except `Ctrl+Tab`), and `Option` for `Alt`; `Cmd+Q` quits.
 
 | Shortcut | Action |
 |---|---|
@@ -119,7 +120,8 @@ All of these can be changed in *Settings → Keyboard shortcuts*.
 | `Ctrl+=` / `Ctrl+-` / `Ctrl+0`, `Ctrl+wheel` | UI zoom |
 
 In the terminal: `Ctrl+C` copies when there is a selection (otherwise sends ^C), `Ctrl+V` pastes
-(text, files or images), right-click copies or pastes, `Ctrl+click` opens links and files.
+(text, files or images), right-click copies or pastes, `Ctrl+click` opens links and files. On macOS `Cmd+C` / `Cmd+V` copy and
+paste, and `Ctrl+C` always sends ^C.
 
 ## Configuration
 

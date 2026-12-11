@@ -28,9 +28,9 @@ değişikliği bildirdiğinde.
 | | |
 |---|---|
 | **Boşta CPU** | 0 ms — zamanlayıcı yok, yoklama yok; yalnızca çıktı ya da girdi gelince çizer |
-| **Bellek** | tek kabukla ~55 MB, birkaç kabukla ~70 MB |
+| **Bellek** | tek kabukla ~55 MB, birkaç kabukla ~70 MB (Windows'ta ölçüldü) |
 | **Açılış** | pencere ~0,7 sn'de |
-| **Dosya** | tek bir `.exe`; yazı tipi ve simge içinde, kurulum yok |
+| **Dosya** | tek dosya (Windows'ta `.exe`, macOS'ta `Reyminal.app`, Linux'ta tek ikili); yazı tipleri ve simgeler içinde |
 
 ## Özellikler
 
@@ -51,16 +51,16 @@ değişikliği bildirdiğinde.
   diskte değişirse yeniden yüklenir.
 - **Geçmişte arama** (`Ctrl+Shift+F`), tıklanabilir bağlantılar, fare desteği, truecolor, CJK ve emoji,
   piksel piksel çizilen kutu karakterleri.
-- **Komut durumu** — her komuttan sonra ✓/✗ ve süre; arka planda biten uzun komut sekmesini işaretler,
-  görev çubuğu simgesini yanıp söndürür.
-- **Ayarlar ekranı** — tema (koyu/açık/Windows'u izle), vurgu rengi, saydamlık ve bulanıklık, yazı
+- **Komut durumu** — her komuttan sonra ✓/✗ ve süre; arka planda biten uzun komut sekmesini işaretler
+  (Windows'ta görev çubuğu simgesini de yanıp söndürür).
+- **Ayarlar ekranı** — tema (koyu/açık/sistemi izle), vurgu rengi, saydamlık ve bulanıklık, yazı
   tipi, bitişik harfler, imleç, bölme soluklaştırma ve bütün pencere için **arayüz boyutu**
   (`Ctrl+tekerlek`).
 - **Değiştirilebilir klavye kısayolları** — kısayola tıkla, yeni tuşlara bas; çakışmaları kendisi
   çözer.
-- **Diller** — Türkçe, English, Deutsch. Windows diline göre kendisi seçer (bilinmeyen dillerde
+- **Diller** — Türkçe, English, Deutsch. Sistem diline göre kendisi seçer (bilinmeyen dillerde
   İngilizce); *Ayarlar → Genel*'den değiştirilir.
-- **Yol tamamlama** — `cd D:/` yazınca imlecin altında klasörler listelenir; Tab tamamlar, ↑/↓ seçer.
+- **Yol tamamlama** — `cd D:/` (macOS/Linux'ta `cd ~/`) yazınca imlecin altında klasörler listelenir; Tab tamamlar, ↑/↓ seçer.
 - **Çıktı kalıcı** — her sekmenin çıktısı renkleriyle, Reyminal yeniden açılınca geri gelir; `claude --resume …` gibi satırlar ekranda kalır.
 - **Yoklamasız git dalı** — komut satırı çizilirken `.git/HEAD`'den okunur, ayrı işlem açılmaz.
 
@@ -101,7 +101,8 @@ reyminal [klasör] [-e komut...]
 
 ## Klavye kısayolları
 
-Hepsi *Ayarlar → Klavye kısayolları*'ndan değiştirilebilir.
+Hepsi *Ayarlar → Klavye kısayolları*'ndan değiştirilebilir. macOS'ta varsayılanlarda tablodaki `Ctrl`
+yerine `Cmd` (`Ctrl+Tab` hariç), `Alt` yerine `Option` kullanılır; `Cmd+Q` çıkar.
 
 | Kısayol | İş |
 |---|---|
@@ -121,7 +122,8 @@ Hepsi *Ayarlar → Klavye kısayolları*'ndan değiştirilebilir.
 | `Ctrl+=` / `Ctrl+-` / `Ctrl+0`, `Ctrl+tekerlek` | Arayüz boyutu |
 
 Terminalde: `Ctrl+C` seçim varsa kopyalar (yoksa ^C gönderir), `Ctrl+V` yapıştırır (metin, dosya ya da
-görsel), sağ tık kopyalar ya da yapıştırır, `Ctrl+tık` bağlantıyı ya da dosyayı açar.
+görsel), sağ tık kopyalar ya da yapıştırır, `Ctrl+tık` bağlantıyı ya da dosyayı açar. macOS'ta `Cmd+C` / `Cmd+V`
+kopyalar ve yapıştırır, `Ctrl+C` her zaman ^C gönderir.
 
 ## Ayarlar
 
