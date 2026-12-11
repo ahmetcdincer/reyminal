@@ -477,8 +477,14 @@ mod tests {
             Some(ShellEvent::Cwd(p)) => assert_eq!(p, PathBuf::from("D:\\Repos\\reyminal")),
             other => panic!("{other:?}"),
         }
+        #[cfg(windows)]
         match parse_osc(b"7;file://pc/D:/Repos/my%20proj") {
             Some(ShellEvent::Cwd(p)) => assert_eq!(p, PathBuf::from("D:\\Repos\\my proj")),
+            other => panic!("{other:?}"),
+        }
+        #[cfg(not(windows))]
+        match parse_osc(b"7;file://host/home/me/my%20proj") {
+            Some(ShellEvent::Cwd(p)) => assert_eq!(p, PathBuf::from("/home/me/my proj")),
             other => panic!("{other:?}"),
         }
     }

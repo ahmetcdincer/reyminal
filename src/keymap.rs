@@ -363,7 +363,8 @@ mod tests {
         assert_eq!(b.to_config(), "ctrl+shift+t");
         assert_eq!(b.display(), "Ctrl+Shift+T");
         assert_eq!(Binding::parse("ctrl++").unwrap().key, "+");
-        assert_eq!(Binding::parse("ctrl+alt+right").unwrap().display(), "Ctrl+Alt+→");
+        let alt = if cfg!(target_os = "macos") { "Option" } else { "Alt" };
+        assert_eq!(Binding::parse("ctrl+alt+right").unwrap().display(), format!("Ctrl+{alt}+→"));
         assert!(Binding::parse("hyper+x").is_none());
     }
 
@@ -375,13 +376,15 @@ mod tests {
         o.insert("toggle_ai".to_string(), String::new());
         let map = Keymap::new(&o, &mut errors);
         assert!(errors.is_empty());
+        // Varsayılanlar macOS'ta Cmd ile gelir; ayardan verilenler olduğu gibi kalır.
+        let m = if cfg!(target_os = "macos") { "cmd" } else { "ctrl" };
         assert_eq!(map.lookup(&ks("ctrl-t")), Some(Command::NewTab));
-        assert_eq!(map.lookup(&ks("ctrl-shift-t")), None);
-        assert_eq!(map.lookup(&ks("ctrl-shift-a")), None);
-        assert_eq!(map.lookup(&ks("ctrl-shift-d")), Some(Command::SplitRight));
-        assert_eq!(map.lookup(&ks("ctrl-shift-=")), Some(Command::ZoomIn));
+        assert_eq!(map.lookup(&ks(&format!("{m}-shift-t"))), None);
+        assert_eq!(map.lookup(&ks(&format!("{m}-shift-a"))), None);
+        assert_eq!(map.lookup(&ks(&format!("{m}-shift-d"))), Some(Command::SplitRight));
+        assert_eq!(map.lookup(&ks(&format!("{m}-shift-="))), Some(Command::ZoomIn));
         assert!(map.is_custom(Command::NewTab));
-        let b = Binding::parse("ctrl+shift+d").unwrap();
+        let b = Binding::parse(&format!("{m}+shift+d")).unwrap();
         assert_eq!(map.conflict(&b, Command::NewTab), Some(Command::SplitRight));
         assert_eq!(map.conflict(&b, Command::SplitRight), None);
     }
