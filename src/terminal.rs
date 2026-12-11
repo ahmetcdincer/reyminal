@@ -223,7 +223,7 @@ pub struct Backend {
 impl Backend {
     /// `restore`: önceki oturumdan kalan çıktı (ANSI); kabuk başlamadan önce ekrana basılır.
     pub fn spawn(working_dir: Option<PathBuf>, command: Option<&str>, restore: Option<&[u8]>, settings: &Settings) -> anyhow::Result<Self> {
-        let size = TermSize { cols: 100, lines: 30 };
+        let size = if restore.is_some() { TermSize { cols: 400, lines: 200 } } else { TermSize { cols: 100, lines: 30 } };
         let (tx, events) = mpsc::unbounded();
         let listener = Listener(tx);
 
